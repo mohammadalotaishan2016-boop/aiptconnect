@@ -1,0 +1,548 @@
+<?php
+
+namespace Modules\Patent\Services;
+
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Modules\Patent\Support\OfficialFeeDueDateCalculator;
+use Modules\Patent\Support\OfficialFeeRuleContext;
+
+/**
+ * Creates the annual fee requests (pt_annual_fee_deadlines rows) whose due date falls in one calendar year,
+ * for every active patent designation (main and divisional).
+ *
+ * The fee year is not guessed from the filing year: every fee year that has an Official Fee Rule for the
+ * designation's country / applicant type is run through OfficialFeeDueDateCalculator with the designation's
+ * own dates, route and divisional flag (the same inputs calculateFees() uses), and only the years whose
+ * due date lands in the target year are kept.
+ *
+ * Work is paged by designation id (after_id + limit) so the UI can preview and execute in chunks.
+ */
+class AnnualFeeYearGenerator
+{
+    public const MIN_YEAR = 2000;
+
+    public const MAX_YEAR = 2100;
+
+    public const MAX_CHUNK = 500;
+
+    public const SKIP_REASONS = [
+        'no_dates' => 'No filing / PCT / priority / grant date on the designation',
+        'no_rule' => 'No Official Fee Rule for this country',
+        'not_due_in_year' => 'No fee year falls due in this year',
+        'beyond_last_rule_year' => 'Past the last fee year that has an Official Fee Rule',
+        'already_exists' => 'Annual fee request already exists',
+        'other_fee_due_in_year' => 'Designation already has another annual fee due in this year',
+        'past_due' => 'Due date already passed (excluded by option)',
+        'calc_failed' => 'Due date could not be calculated',
+        'changed' => 'Data changed since the preview; re-run the preview',
+    ];
+
+    /** @var array<string, Collection> */
+    protected array $rulesCache = [];
+
+    /** @var array<int, array|null> */
+    protected array $decodedRules = [];
+
+    public function __construct(protected AnnualFeeManagementService $fees)
+    {
+    }
+
+    /**
+     * Dry run for one page of designations.
+     *
+     * @param  array{country_id?: int|null, route?: string|null, include_past_due?: bool}  $filters
+     * @return array{items: array<int, array>, skipped: array<string, int>, skipped_samples: array<int, array>, designations: int, last_id: int|null, has_more: bool}
+     */
+    public function plan(int $year, array $filters = [], int $afterId = 0, int $limit = 300): array
+    {
+        $this->assertYear($year);
+        $limit = max(1, min(self::MAX_CHUNK, $limit));
+
+        $designations = $this->designationsQuery($filters)
+            ->where('cd.id', '>', $afterId)
+            ->orderBy('cd.id')
+            ->limit($limit + 1)
+            ->get();
+
+        $hasMore = $designations->count() > $limit;
+        $designations = $designations->take($limit);
+
+        $existing = $this->existingDeadlines($designations);
+        $includePastDue = (bool) ($filters['include_past_due'] ?? true);
+        $routeFilter = OfficialFeeDueDateCalculator::normalizeRoute($filters['route'] ?? null);
+        $today = Carbon::today();
+
+        $items = [];
+        $skipped = [];
+        $samples = [];
+
+        foreach ($designations as $row) {
+            $result = $this->planDesignation($row, $year, $existing, $includePastDue, $today, $routeFilter);
+            foreach ($result['items'] as $item) {
+                $items[] = $item;
+            }
+            foreach ($result['skips'] as $skip) {
+                $skipped[$skip['reason']] = ($skipped[$skip['reason']] ?? 0) + 1;
+                if (count($samples) < 200 && ! in_array($skip['reason'], ['no_dates', 'no_rule', 'not_due_in_year', 'beyond_last_rule_year'], true)) {
+                    $samples[] = $skip;
+                }
+            }
+        }
+
+        return [
+            'items' => $items,
+            'skipped' => $skipped,
+            'skipped_samples' => $samples,
+            'designations' => $designations->count(),
+            'last_id' => $designations->isNotEmpty() ? (int) $designations->last()->id : null,
+            'has_more' => $hasMore,
+        ];
+    }
+
+    /**
+     * Create the requests for one page of designations. Each fee is re-calculated by calculateFees()
+     * (fees, currency, penalties) and must still be due in $year with the date the planner saw.
+     *
+     * @param  array{country_id?: int|null, route?: string|null, include_past_due?: bool, service_fee?: float|null, notes?: string|null}  $filters
+     */
+    public function execute(int $year, array $filters = [], int $afterId = 0, int $limit = 100, ?int $userId = null): array
+    {
+        $plan = $this->plan($year, $filters, $afterId, $limit);
+        $serviceFee = isset($filters['service_fee']) ? max(0, round((float) $filters['service_fee'], 2)) : 0.0;
+        $notes = trim((string) ($filters['notes'] ?? ''));
+        $runNote = "Generated by bulk annual fee run for {$year}";
+
+        $created = [];
+        $skipped = $plan['skipped'];
+        $samples = $plan['skipped_samples'];
+        $errors = [];
+
+        foreach ($plan['items'] as $item) {
+            try {
+                $outcome = DB::transaction(function () use ($item, $year, $serviceFee, $notes, $runNote, $userId) {
+                    // Serialises concurrent runs on the same designation so the existence check below stays true.
+                    DB::table('pt_country_details_tkts')->where('id', $item['country_detail_id'])->lockForUpdate()->first();
+
+                    if ($this->deadlineAlreadyExists($item)) {
+                        return ['skip' => 'already_exists'];
+                    }
+
+                    $auto = $this->fees->calculateFees(
+                        $item['patent_id'],
+                        $item['country_id'],
+                        $item['fee_year'],
+                        null,
+                        $item['country_detail_id']
+                    );
+
+                    if (empty($auto['due_date_reliable'])
+                        || empty($auto['official_fee_rule_id'])
+                        || ($auto['due_date'] ?? null) !== $item['due_date']
+                        || (int) substr((string) $auto['due_date'], 0, 4) !== $year) {
+                        return ['skip' => 'changed'];
+                    }
+
+                    $details = json_decode($auto['calculation_details'] ?? '[]', true) ?: [];
+                    $details['calculated_due_date'] = $auto['due_date'];
+                    $details['saved_due_date'] = $auto['due_date'];
+                    $details['manual_override'] = false;
+                    $details['bulk_year_run'] = ['year' => $year, 'at' => now()->toDateTimeString()];
+
+                    $officialFee = (float) $auto['official_fee'];
+                    $lateFees = (float) ($auto['late_fees'] ?? 0);
+
+                    $id = $this->fees->createDeadline([
+                        'patent_id' => $item['patent_id'],
+                        'country_id' => $item['country_id'],
+                        'country_detail_id' => $item['country_detail_id'],
+                        'fee_year' => $item['fee_year'],
+                        'due_date' => $auto['due_date'],
+                        'grace_period_end' => $auto['grace_period_end'] ?? null,
+                        'official_fee' => $officialFee,
+                        'agent_fee' => 0,
+                        'service_fee' => $serviceFee,
+                        'late_fees' => $lateFees,
+                        'total_amount_due' => round($officialFee + $serviceFee + $lateFees, 2),
+                        'currency' => strtoupper((string) ($auto['currency'] ?? 'USD')),
+                        'calculation_details' => json_encode($details),
+                        'notes' => $notes !== '' ? $runNote . ' — ' . $notes : $runNote,
+                        'status' => AnnualFeeManagementService::STATUS_PENDING,
+                        'created_by' => $userId,
+                    ]);
+
+                    return ['id' => $id, 'auto' => $auto, 'total' => round($officialFee + $serviceFee + $lateFees, 2)];
+                });
+            } catch (\Throwable $e) {
+                Log::error('Bulk annual fee year run: create failed', [
+                    'year' => $year,
+                    'country_detail_id' => $item['country_detail_id'],
+                    'fee_year' => $item['fee_year'],
+                    'error' => $e->getMessage(),
+                ]);
+                $errors[] = [
+                    'country_detail_id' => $item['country_detail_id'],
+                    'aipt_ref' => $item['aipt_ref'],
+                    'fee_year' => $item['fee_year'],
+                    'message' => $e->getMessage(),
+                ];
+
+                continue;
+            }
+
+            if (isset($outcome['skip'])) {
+                $skipped[$outcome['skip']] = ($skipped[$outcome['skip']] ?? 0) + 1;
+                if (count($samples) < 200) {
+                    $samples[] = $this->skipRow($item, $outcome['skip']);
+                }
+
+                continue;
+            }
+
+            $created[] = [
+                'id' => $outcome['id'],
+                'country_detail_id' => $item['country_detail_id'],
+                'aipt_ref' => $item['aipt_ref'],
+                'country' => $item['country'],
+                'fee_year' => $item['fee_year'],
+                'due_date' => $outcome['auto']['due_date'],
+                'total' => $outcome['total'],
+                'currency' => strtoupper((string) ($outcome['auto']['currency'] ?? 'USD')),
+            ];
+        }
+
+        return [
+            'created' => $created,
+            'skipped' => $skipped,
+            'skipped_samples' => $samples,
+            'errors' => $errors,
+            'designations' => $plan['designations'],
+            'last_id' => $plan['last_id'],
+            'has_more' => $plan['has_more'],
+        ];
+    }
+
+    public function totalDesignations(array $filters = []): int
+    {
+        return $this->designationsQuery($filters)->count();
+    }
+
+    /**
+     * Active designations of active patents; divisionals resolve their patent through the parent designation.
+     */
+    protected function designationsQuery(array $filters)
+    {
+        $query = DB::table('pt_country_details_tkts as cd')
+            ->leftJoin('pt_country_details_tkts as parent', function ($join) {
+                $join->on('parent.id', '=', 'cd.table_id')
+                    ->where('cd.table_type', '=', 'pt_country_details_tkts');
+            })
+            ->join('pt_patent_tkts as p', function ($join) {
+                $join->whereRaw("p.id = CASE WHEN cd.table_type = 'pt_patent_tkts' THEN cd.table_id ELSE parent.table_id END");
+            })
+            ->leftJoin('pt_countries as c', 'c.id', '=', 'cd.country_id')
+            ->where(function ($q) {
+                $q->where('cd.table_type', 'pt_patent_tkts')
+                    ->orWhere(function ($q) {
+                        $q->where('cd.table_type', 'pt_country_details_tkts')
+                            ->where('parent.table_type', 'pt_patent_tkts');
+                    });
+            })
+            ->whereNotNull('cd.country_id')
+            ->where('p.application_status', 'Active')
+            ->where(function ($q) {
+                $q->whereNull('cd.application_status')->orWhere('cd.application_status', 'Active');
+            })
+            ->where(function ($q) {
+                $q->whereNull('parent.id')
+                    ->orWhereNull('parent.application_status')
+                    ->orWhere('parent.application_status', 'Active');
+            })
+            ->select([
+                'cd.*',
+                'p.id as patent_id',
+                'p.aipt_ref as patent_aipt_ref',
+                'p.pct_date as patent_pct_date',
+                'p.priority_date as patent_priority_date',
+                'p.route as patent_route',
+                'c.name as country_name',
+            ]);
+
+        if (! empty($filters['country_id'])) {
+            $query->where('cd.country_id', (int) $filters['country_id']);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @return array{items: array<int, array>, skips: array<int, array>}
+     */
+    protected function planDesignation(object $row, int $year, array $existing, bool $includePastDue, Carbon $today, ?string $routeFilter = null): array
+    {
+        $isMain = $row->table_type === 'pt_patent_tkts';
+        $patent = (object) [
+            'id' => $row->patent_id,
+            'pct_date' => $row->patent_pct_date,
+            'priority_date' => $row->patent_priority_date,
+            'route' => $row->patent_route,
+        ];
+
+        $context = OfficialFeeRuleContext::forCountryDetail($row, $isMain ? $patent : null);
+        $base = $this->baseRow($row, $context);
+
+        if ($routeFilter !== null && ($context['route'] ?? null) !== $routeFilter) {
+            return ['items' => [], 'skips' => []];
+        }
+
+        if (empty(array_intersect_key($context, array_flip(OfficialFeeRuleContext::DATE_KEYS)))) {
+            return ['items' => [], 'skips' => [$base + ['reason' => 'no_dates']]];
+        }
+
+        $rules = $this->rulesFor((int) $row->country_id, $context['applicant_type'] ?? null);
+        if ($rules->isEmpty()) {
+            return ['items' => [], 'skips' => [$base + ['reason' => 'no_rule']]];
+        }
+
+        $due = [];
+        $latestDue = null;
+        foreach ($rules->sortKeys() as $feeYear => $rule) {
+            try {
+                $calc = OfficialFeeDueDateCalculator::calculate(
+                    (int) $feeYear,
+                    $this->decodedRules($rule),
+                    $context,
+                    isset($rule->due_date_month) ? (int) $rule->due_date_month : null
+                );
+            } catch (\Throwable $e) {
+                continue;
+            }
+            $date = $calc['due_date'];
+            if (! $latestDue || $date->gt($latestDue)) {
+                $latestDue = $date;
+            }
+            if ($date->year === $year) {
+                $due[(int) $feeYear] = [$rule, $calc];
+            }
+        }
+
+        if (! $latestDue) {
+            return ['items' => [], 'skips' => [$base + ['reason' => 'calc_failed']]];
+        }
+        if (! $due) {
+            $reason = $latestDue->year < $year ? 'beyond_last_rule_year' : 'not_due_in_year';
+
+            return ['items' => [], 'skips' => [$base + ['reason' => $reason]]];
+        }
+
+        $items = [];
+        $skips = [];
+        foreach ($due as $feeYear => [$rule, $calc]) {
+            $item = $base + [
+                'fee_year' => $feeYear,
+                'due_date' => $calc['due_date']->toDateString(),
+                'grace_period_end' => $calc['grace_period_end']?->toDateString(),
+                'official_fee' => round((float) $rule->official_fee, 2),
+                'currency' => strtoupper((string) ($rule->currency ?? 'USD')),
+                'official_fee_rule_id' => (int) $rule->id,
+                'rule_applicant_type' => $rule->applicant_type ?? null,
+                'case' => $calc['case']['label'] ?? 'Default',
+                'past_due' => $calc['due_date']->lt($today),
+            ];
+
+            $reason = $this->existingReason($row, $item, $existing, $year);
+            if (! $reason && $item['past_due'] && ! $includePastDue) {
+                $reason = 'past_due';
+            }
+
+            if ($reason) {
+                $skips[] = $item + ['reason' => $reason];
+            } else {
+                $items[] = $item;
+            }
+        }
+
+        return ['items' => $items, 'skips' => $skips];
+    }
+
+    protected function baseRow(object $row, array $context): array
+    {
+        return [
+            'country_detail_id' => (int) $row->id,
+            'patent_id' => (int) $row->patent_id,
+            'country_id' => (int) $row->country_id,
+            'country' => $row->country_name,
+            'aipt_ref' => $row->aipt_ref ?: $row->patent_aipt_ref,
+            'filing_no' => $row->filing_no,
+            'route' => $context['route'] ?? null,
+            'applicant_type' => $context['applicant_type'] ?? null,
+            'is_divisional' => (bool) ($context['is_divisional'] ?? false),
+        ];
+    }
+
+    protected function skipRow(array $item, string $reason): array
+    {
+        return array_intersect_key($item, array_flip([
+            'country_detail_id', 'patent_id', 'country_id', 'country', 'aipt_ref', 'filing_no',
+            'route', 'fee_year', 'due_date',
+        ])) + ['reason' => $reason];
+    }
+
+    /**
+     * Existing requests for the page: by designation, plus legacy rows saved without country_detail_id
+     * (those belong to the main designation of patent + country).
+     */
+    protected function existingDeadlines(Collection $designations): array
+    {
+        $byDetail = [];
+        $legacy = [];
+        if ($designations->isEmpty()) {
+            return ['by_detail' => $byDetail, 'legacy' => $legacy];
+        }
+
+        $hasDetailColumn = Schema::hasColumn('pt_annual_fee_deadlines', 'country_detail_id');
+        $detailIds = $designations->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $patentIds = $designations->pluck('patent_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        $query = DB::table('pt_annual_fee_deadlines')
+            ->select(['patent_id', 'country_id', 'fee_year', 'due_date'])
+            ->when($hasDetailColumn, fn ($q) => $q->addSelect('country_detail_id'))
+            ->where(function ($q) use ($hasDetailColumn, $detailIds, $patentIds) {
+                if ($hasDetailColumn) {
+                    $q->whereIn('country_detail_id', $detailIds)
+                        ->orWhere(function ($q) use ($patentIds) {
+                            $q->whereNull('country_detail_id')->whereIn('patent_id', $patentIds);
+                        });
+                } else {
+                    $q->whereIn('patent_id', $patentIds);
+                }
+            });
+
+        foreach ($query->get() as $row) {
+            $entry = [
+                'fee_year' => (int) $row->fee_year,
+                'due_year' => $row->due_date ? (int) substr((string) $row->due_date, 0, 4) : null,
+            ];
+            if ($hasDetailColumn && $row->country_detail_id) {
+                $byDetail[(int) $row->country_detail_id][] = $entry;
+            } else {
+                $legacy[(int) $row->patent_id . ':' . (int) $row->country_id][] = $entry;
+            }
+        }
+
+        return ['by_detail' => $byDetail, 'legacy' => $legacy];
+    }
+
+    protected function existingReason(object $row, array $item, array $existing, int $year): ?string
+    {
+        $rows = $existing['by_detail'][(int) $row->id] ?? [];
+        if ($row->table_type === 'pt_patent_tkts') {
+            $rows = array_merge($rows, $existing['legacy'][(int) $row->patent_id . ':' . (int) $row->country_id] ?? []);
+        }
+
+        foreach ($rows as $entry) {
+            if ($entry['fee_year'] === $item['fee_year']) {
+                return 'already_exists';
+            }
+        }
+        foreach ($rows as $entry) {
+            if ($entry['due_year'] === $year) {
+                return 'other_fee_due_in_year';
+            }
+        }
+
+        return null;
+    }
+
+    protected function deadlineAlreadyExists(array $item): bool
+    {
+        if ($this->fees->deadlineExists($item['patent_id'], $item['country_id'], $item['fee_year'], $item['country_detail_id'])) {
+            return true;
+        }
+
+        if ($item['is_divisional'] || ! Schema::hasColumn('pt_annual_fee_deadlines', 'country_detail_id')) {
+            return false;
+        }
+
+        return DB::table('pt_annual_fee_deadlines')
+            ->where('patent_id', $item['patent_id'])
+            ->where('country_id', $item['country_id'])
+            ->where('fee_year', $item['fee_year'])
+            ->whereNull('country_detail_id')
+            ->exists();
+    }
+
+    protected function rulesFor(int $countryId, ?string $applicantType): Collection
+    {
+        $key = $countryId . ':' . ($applicantType ?? '');
+
+        return $this->rulesCache[$key] ??= OfficialFeeRuleContext::rulesByYear($countryId, $applicantType)
+            ->filter(fn ($rule, $feeYear) => (int) $feeYear >= 1);
+    }
+
+    protected function decodedRules(object $rule): ?array
+    {
+        $id = (int) $rule->id;
+        if (! array_key_exists($id, $this->decodedRules)) {
+            $raw = $rule->due_date_rules ?? null;
+            $this->decodedRules[$id] = is_string($raw) ? (json_decode($raw, true) ?: null) : (is_array($raw) ? $raw : null);
+        }
+
+        return $this->decodedRules[$id];
+    }
+
+    protected function assertYear(int $year): void
+    {
+        if ($year < self::MIN_YEAR || $year > self::MAX_YEAR) {
+            throw new \InvalidArgumentException("Year must be between " . self::MIN_YEAR . ' and ' . self::MAX_YEAR . '.');
+        }
+    }
+
+    /**
+     * plan() for AnnualFeeManagementController::yearGenerationPreview — the error is logged and returned.
+     *
+     * @return array{success: bool, plan?: array, error?: string}
+     */
+    public function tryPlan(int $year, array $filters, int $afterId, int $limit): array
+    {
+        try {
+            $plan = $this->plan($year, $filters, $afterId, $limit);
+        } catch (\Throwable $e) {
+            Log::error('Annual fee year preview failed: ' . $e->getMessage(), ['year' => $year]);
+
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+
+        return ['success' => true, 'plan' => $plan];
+    }
+
+    /**
+     * execute() for AnnualFeeManagementController::yearGenerationExecute, under a per-year lock so two runs
+     * for the same year cannot overlap.
+     *
+     * @return array{success: bool, result?: array, reason?: string, error?: string}
+     */
+    public function tryExecute(int $year, array $filters, int $afterId, int $limit, ?int $userId): array
+    {
+        $lock = Cache::lock('patent:annual-fee-year-run:' . $year, 300);
+        if (! $lock->get()) {
+            return ['success' => false, 'reason' => 'locked'];
+        }
+
+        try {
+            $result = $this->execute($year, $filters, $afterId, $limit, $userId);
+        } catch (\Throwable $e) {
+            Log::error('Annual fee year run failed: ' . $e->getMessage(), ['year' => $year]);
+
+            return ['success' => false, 'error' => $e->getMessage()];
+        } finally {
+            $lock->release();
+        }
+
+        return ['success' => true, 'result' => $result];
+    }
+}

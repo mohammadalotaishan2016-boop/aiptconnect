@@ -1,0 +1,13 @@
+{
+    "name": "Patent",
+    "alias": "patent",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Patent\\Providers\\PatentServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

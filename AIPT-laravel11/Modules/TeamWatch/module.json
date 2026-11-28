@@ -1,0 +1,13 @@
+{
+    "name": "TeamWatch",
+    "alias": "teamwatch",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\TeamWatch\\Providers\\TeamWatchServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

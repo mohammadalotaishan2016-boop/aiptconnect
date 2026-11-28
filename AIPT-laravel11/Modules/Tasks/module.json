@@ -1,0 +1,11 @@
+{
+    "name": "Tasks",
+    "alias": "tasks",
+    "description": "Tasks — ClickUp/Jira-style tasks: assignments, history, multi-department, kanban/list/calendar/gantt/timeline, real-time chat, notifications, cross-module ticket sync.",
+    "keywords": ["tasks","kanban","jira","clickup","sync","operations"],
+    "priority": 0,
+    "providers": [
+        "Modules\\Tasks\\Providers\\TasksServiceProvider"
+    ],
+    "files": []
+}

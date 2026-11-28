@@ -1,0 +1,23 @@
+{
+    "name": "TradeMarks",
+    "alias": "trademarks",
+    "description": "Comprehensive Trademarks Management System - Full trademark lifecycle management including applications, renewals, deadlines, and reporting",
+    "keywords": [
+        "trademarks",
+        "intellectual property",
+        "trademark management",
+        "nice classification",
+        "renewals",
+        "applicants",
+        "associates",
+        "audit logs"
+    ],
+    "version": "1.0.0",
+    "priority": 5,
+    "providers": [
+        "Modules\\TradeMarks\\Providers\\TradeMarksServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

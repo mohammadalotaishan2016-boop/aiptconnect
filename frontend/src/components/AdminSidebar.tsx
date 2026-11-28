@@ -20,12 +20,20 @@ type IconName =
   | 'newsfeed'
   | 'documents'
   | 'spreadsheet'
-  | 'auditlogs';
+  | 'auditlogs'
+  | 'external-clients'
+  | 'chevron';
 
 type NavigationItem = {
   href: string;
   label: string;
   icon: IconName;
+};
+
+type DropdownGroup = {
+  label: string;
+  icon: IconName;
+  children: NavigationItem[];
 };
 
 const STORAGE_KEY = 'aipt-admin-sidebar-collapsed';
@@ -63,6 +71,16 @@ const navigation: NavigationItem[] = [
   { href: '/video-tutorials', label: 'Video Tutorials', icon: 'documents' },
   { href: '/roles', label: 'Roles & Permissions', icon: 'clients' },
   { href: '/audit-logs', label: 'Audit Logs', icon: 'auditlogs' },
+];
+
+const dropdowns: DropdownGroup[] = [
+  {
+    label: 'External Data',
+    icon: 'external-clients',
+    children: [
+      { href: '/admin/external-clients', label: 'External Data', icon: 'external-clients' },
+    ],
+  },
 ];
 
 function Icon({ name }: { name: IconName }) {
@@ -161,12 +179,26 @@ function Icon({ name }: { name: IconName }) {
         <path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h5" />
       </svg>
     );
+  if (name === 'external-clients')
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+        <path d="M17 7l3-3m0 0l-3-3m3 3h-6" />
+      </svg>
+    );
   if (name === 'auditlogs')
     return (
       <svg {...common}>
         <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
         <rect x="9" y="3" width="6" height="4" rx="1" />
         <path d="M9 12h6M9 16h4" />
+      </svg>
+    );
+  if (name === 'chevron')
+    return (
+      <svg {...common} style={{ width: 16, height: 16 }}>
+        <path d="M6 9l6 6 6-6" transform="translate(-4,-3)" />
       </svg>
     );
   return (
@@ -208,6 +240,8 @@ function SearchIcon() {
   );
 }
 
+const DROPDOWN_STORAGE_KEY = 'aipt-admin-sidebar-dropdowns';
+
 export default function AdminSidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -215,6 +249,15 @@ export default function AdminSidebar() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [query, setQuery] = useState('');
   const [hasLoadedPreference, setHasLoadedPreference] = useState(false);
+  const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({});
+
+  const toggleDropdown = (label: string) => {
+    setOpenDropdowns((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try { window.localStorage.setItem(DROPDOWN_STORAGE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1024px)');
@@ -226,6 +269,20 @@ export default function AdminSidebar() {
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(STORAGE_KEY) === 'true');
+    try {
+      const saved = window.localStorage.getItem(DROPDOWN_STORAGE_KEY);
+      if (saved) setOpenDropdowns(JSON.parse(saved));
+    } catch {}
+    // Auto-open any dropdown whose child matches the current path.
+    const autoOpen: Record<string, boolean> = {};
+    for (const group of dropdowns) {
+      if (group.children.some((c) => pathname === c.href)) {
+        autoOpen[group.label] = true;
+      }
+    }
+    if (Object.keys(autoOpen).length) {
+      setOpenDropdowns((prev) => ({ ...prev, ...autoOpen }));
+    }
     setHasLoadedPreference(true);
   }, []);
 
@@ -254,6 +311,17 @@ export default function AdminSidebar() {
       ),
     [query],
   );
+
+  const filteredDropdowns = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return dropdowns;
+    return dropdowns
+      .map((group) => ({
+        ...group,
+        children: group.children.filter((c) => c.label.toLowerCase().includes(term)),
+      }))
+      .filter((group) => group.label.toLowerCase().includes(term) || group.children.length > 0);
+  }, [query]);
   const isOverlay = !isDesktop;
   const closeDrawer = () => setDrawerOpen(false);
   const toggleSidebar = () => {
@@ -356,7 +424,56 @@ export default function AdminSidebar() {
               </Link>
             );
           })}
-          {!items.length && (
+          {filteredDropdowns.map((group) => {
+            const isOpen = !!openDropdowns[group.label];
+            const hasActiveChild = group.children.some((c) => pathname === c.href);
+            return (
+              <div key={group.label} className="admin-sidebar-dropdown">
+                <button
+                  type="button"
+                  className={`admin-sidebar-dropdown-toggle${hasActiveChild ? ' has-active' : ''}`}
+                  onClick={() => toggleDropdown(group.label)}
+                  aria-expanded={isOpen}
+                >
+                  <Icon name={group.icon} />
+                  <span>{group.label}</span>
+                  <svg
+                    className={`admin-sidebar-chevron${isOpen ? ' is-open' : ''}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                {isOpen && (
+                  <div className="admin-sidebar-dropdown-items">
+                    {group.children.map((child) => {
+                      const active = pathname === child.href;
+                      return (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          prefetch={false}
+                          className={active ? 'is-active' : ''}
+                          onClick={closeDrawer}
+                          aria-current={active ? 'page' : undefined}
+                        >
+                          <Icon name={child.icon} />
+                          <span>{child.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!items.length && !filteredDropdowns.length && (
             <p className="admin-sidebar-empty">No pages found</p>
           )}
         </nav>

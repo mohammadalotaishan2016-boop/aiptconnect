@@ -146,6 +146,32 @@ Added carrier-sentence retry in `translateWithLibre()`: if direct translation re
 - Not deployed. Requires SSH tunnel to EC2 LibreTranslate for local dev.
 - No Google API key configured or required for development.
 
+## T14a — External Data Integration (Laravel → Next.js via Supabase Edge Function) (2026-11-28)
+
+### Summary
+Built full pipeline to fetch ALL Laravel MySQL data (except HR) and display in admin dashboard dropdown page. Uses existing RSA-SHA256 signed API flow: Frontend → Edge Function (signs request) → Laravel middleware (verifies) → MySQL → JSON.
+
+### What was done
+- **Laravel**: Created `ExternalDataController.php` with 34 data sources, 3 endpoints (`/data`, `/sources`, `/clients`), added external route group in `api.php`
+- **Edge Function**: Updated `aipt-external-clients/index.ts` to pass `?source=` param, sign `/api/external/data` path
+- **Frontend**: Created `external-clients/page.tsx` with 31 dropdown sources, dynamic columns, search, pagination, skeleton loading
+- **Sidebar**: Added "External Data" dropdown with auto-open logic in `AdminSidebar.tsx`
+- 3 sources removed from frontend per user request: `audit_logs`, `users`, `system_updates` (still available in backend)
+
+### Deployment
+- Supabase Edge Function: deployed to `davupzevvsngppcrynoj`
+- Frontend: built successfully, needs manual Amplify upload
+- Laravel: `ExternalDataController.php` + `api.php` need manual upload to server
+
+### Files changed
+- `AIPT-laravel11/app/Http/Controllers/ExternalDataController.php` (new)
+- `AIPT-laravel11/routes/api.php` (modified)
+- `supabase/functions/aipt-external-clients/index.ts` (modified)
+- `frontend/app/admin/external-clients/page.tsx` (new)
+- `frontend/src/components/AdminSidebar.tsx` (modified)
+- `frontend/src/components/AdminAppShell.tsx` (modified)
+- Task file: `docs/tasks/T14a-external.md`
+
 ## Next
 - **T12a deploy**: needs `doa` edge function when feature is built out
 - **T11a deploy**: Apply migration, deploy quotations Edge Function, run initial materialization

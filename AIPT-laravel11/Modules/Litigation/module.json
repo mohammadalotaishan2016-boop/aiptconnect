@@ -1,0 +1,13 @@
+{
+    "name": "Litigation",
+    "alias": "litigation",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Litigation\\Providers\\LitigationServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

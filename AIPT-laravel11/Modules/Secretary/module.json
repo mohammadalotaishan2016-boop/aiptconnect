@@ -1,0 +1,32 @@
+{
+    "name": "Secretary",
+    "alias": "secretary",
+    "description": "Secretary module for managing tickets from users",
+    "keywords": [
+        "secretary",
+        "tickets",
+        "support",
+        "management"
+    ],
+    "priority": 0,
+    "providers": [
+        "Modules\\Secretary\\Providers\\SecretaryServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

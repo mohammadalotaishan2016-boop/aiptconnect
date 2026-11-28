@@ -1,0 +1,13 @@
+{
+    "name": "TaskOps",
+    "alias": "taskops",
+    "description": "Operations Hub — internal work items, Kanban, evaluation",
+    "keywords": ["tasks", "operations", "workflow"],
+    "priority": 0,
+    "providers": [
+        "Modules\\TaskOps\\Providers\\TaskOpsServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

@@ -42,8 +42,8 @@ async function createSignature(
   privateKeyB64: string,
   timestamp: string,
   nonce: string,
+  path: string,
 ): Promise<string> {
-  // The secret must contain Base64-encoded PKCS#8 DER bytes.
   const binary = atob(privateKeyB64.trim());
   const keyBytes = Uint8Array.from(
     binary,
@@ -65,7 +65,7 @@ async function createSignature(
 
   const canonicalString = [
     "GET",
-    "/api/external/clients",
+    path,
     timestamp,
     nonce,
     bodyHash,
@@ -130,36 +130,36 @@ Deno.serve(async (req: Request) => {
 
     // Read server-side secrets.
     const apiKey = Deno.env.get("AIPT_API_KEY");
-    const apiUrl = Deno.env.get("AIPT_API_URL");
+    const apiBaseUrl = Deno.env.get("AIPT_API_URL");
     const privateKeyB64 = Deno.env.get("AIPT_PRIVATE_KEY_B64");
 
-    if (!apiKey || !apiUrl || !privateKeyB64) {
+    if (!apiKey || !apiBaseUrl || !privateKeyB64) {
       throw new Error("AIPT API secrets are missing");
     }
 
-    const endpoint = new URL(apiUrl);
+    // Determine the source from the incoming request query string.
+    const incomingUrl = new URL(req.url);
+    const source = incomingUrl.searchParams.get("source") || "all";
 
-    if (
-      endpoint.pathname !== "/api/external/clients" ||
-      endpoint.search
-    ) {
-      throw new Error("Unexpected AIPT API endpoint");
-    }
+    // Build the Laravel API path. The signed path includes the query string
+    // only in the URL, not in the canonical signature (per the README spec).
+    const apiPath = "/api/external/data";
+    const apiUrlWithQuery = apiBaseUrl.replace(/\/api\/external\/clients\/?$/, '') + apiPath + `?source=${encodeURIComponent(source)}`;
 
     // Generate timestamp and unique nonce.
     const timestamp = Math.floor(Date.now() / 1000).toString();
-
     const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
     const nonce = toHex(nonceBytes);
 
-    // Sign the Laravel API request.
+    // Sign the Laravel API request (signature covers the path without query string).
     const signature = await createSignature(
       privateKeyB64,
       timestamp,
       nonce,
+      apiPath,
     );
 
-    const apiResponse = await fetch(endpoint.toString(), {
+    const apiResponse = await fetch(apiUrlWithQuery, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -207,7 +207,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(
       {
         success: false,
-        error: "Unable to retrieve AIPT client records",
+        error: "Unable to retrieve AIPT data",
       },
       500,
     );
