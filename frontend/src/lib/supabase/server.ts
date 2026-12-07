@@ -2,6 +2,7 @@ import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { Database } from './database.types';
+import { getPublicSupabaseConfig } from './public-config';
 
 /**
  * Cookie-based Supabase client for server components and route handlers.
@@ -10,9 +11,12 @@ import type { Database } from './database.types';
  */
 export async function createServerClient() {
   const cookieStore = await cookies();
+  const { url, key } = getPublicSupabaseConfig();
+  if (!url || !key) throw Error('Supabase is not configured.');
+
   return createSSRClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    url,
+    key,
     {
       cookies: {
         getAll() {

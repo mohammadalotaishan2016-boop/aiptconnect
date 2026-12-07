@@ -1,6 +1,7 @@
 import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
 
 const CLIENT_PREFIXES = ['/client-dashboard'];
 
@@ -57,13 +58,22 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
+  const { url: supabaseUrl, key: supabaseKey } = getPublicSupabaseConfig();
+
+  if (!supabaseUrl || !supabaseKey) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = '/login';
+    loginUrl.search = '?config_error=supabase';
+    return NextResponse.redirect(loginUrl);
+  }
+
   const response = NextResponse.next({
     request: { headers: request.headers },
   });
 
   const supabase = createSSRClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseKey,
     {
       cookies: {
         getAll() {

@@ -28,6 +28,10 @@ export default function LoginPage() {
   const [unblockState, setUnblockState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('config_error') === 'supabase') {
+      setServerError('Supabase configuration is missing. Please contact support or try again after deployment configuration is restored.');
+    }
+
     const message = window.sessionStorage.getItem('aipt-auth-message');
     if (message) {
       setServerError(message);
@@ -80,7 +84,7 @@ export default function LoginPage() {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setServerError('Supabase is not configured.');
+      setServerError('Supabase configuration is missing. Please contact support or try again after deployment configuration is restored.');
       return;
     }
 

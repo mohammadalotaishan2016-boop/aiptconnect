@@ -21,7 +21,9 @@ export async function GET(_req: NextRequest) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '');
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const anonKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()
+      ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
     if (!supabaseUrl || !anonKey) return NextResponse.json({ error: 'Service not configured.' }, { status: 503 });
 
     // getSession() is used only to obtain the access token — the user identity

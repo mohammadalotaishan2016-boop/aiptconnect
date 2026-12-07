@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getPublicSupabaseConfig } from '../../../../src/lib/supabase/public-config';
 import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/lib/rate-limit';
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLoginSuccess, recordLoginFailure } from '../../../../src/lib/metrics';
@@ -24,9 +25,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '');
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
+  const { url: supabaseUrl, key: publicKey } = getPublicSupabaseConfig();
+  if (!supabaseUrl || !publicKey) {
     recordError(ROUTE);
     return NextResponse.json({ error: 'Service not configured.' }, { status: 503 });
   }
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: anonKey,
+        apikey: publicKey,
         'x-forwarded-for': ip,
       },
       body,

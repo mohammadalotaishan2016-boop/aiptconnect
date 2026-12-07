@@ -1,9 +1,14 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
+import { getPublicSupabaseConfig } from './public-config';
 
 let browserClient: SupabaseClient<Database> | null | undefined;
 const FEE_SYNC_ACTIVITY_KEY = 'aipt-fee-sync-activity';
+
+export function getSupabasePublicConfig() {
+  return getPublicSupabaseConfig();
+}
 
 export function setFeeSyncActivity(active: boolean) {
   if (typeof window === 'undefined') return;
@@ -21,8 +26,7 @@ export function isFeeSyncActive() {
 export function getSupabaseBrowserClient() {
   if (browserClient !== undefined) return browserClient;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { url, key } = getSupabasePublicConfig();
 
   browserClient = url && key ? createBrowserClient<Database>(url, key) : null;
   return browserClient;
@@ -77,7 +81,7 @@ export async function fetchSupabaseFunction(path: string, init: RequestInit & { 
   const headers = new Headers(init.headers);
 
   const supabase = getSupabaseBrowserClient();
-  const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { key: apiKey } = getPublicSupabaseConfig();
   if (apiKey && !headers.has('apikey')) {
     headers.set('apikey', apiKey);
   }

@@ -752,6 +752,26 @@ limit (~6 for HTTP/2) caused requests to queue/timeout/fail at `browser.ts:119`.
 - Client browser regression could not run because `frontend/.env.local` is not present in the workspace.
 - The existing class-pricing script has stale schema fixtures and remains incompatible with the current materialized-fee resolver.
 
+## Supabase configuration alignment (2026-12-07)
+**Branch**: `task/supabase-config`
+
+### What changed
+- Added a shared public Supabase configuration helper supporting `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` with `NEXT_PUBLIC_SUPABASE_ANON_KEY` fallback.
+- Updated browser, server, middleware, login, and API route configuration checks to use the shared public configuration.
+- Updated Amplify build validation and `.env.production` generation for publishable-key deployments.
+- Added a friendly login error for missing Supabase deployment configuration.
+- Removed the service-role key and duplicate entries from `frontend/.env.local`.
+- Updated frontend environment and setup documentation.
+
+### Verification
+- `npm run typecheck` — passed with 0 errors.
+- `npm run build` — passed; 71 static pages generated.
+- Local login smoke check — HTTP 200 on port 3100.
+- Existing `services.css` warning remains: mixed `flex-end` support in an unrelated stylesheet.
+
+### Database changes
+- None. No Supabase project settings, migrations, or RLS policies were changed.
+
 ## Open questions / decisions needed
 - T10a: `max_devices=2` uses hard deny (no approval flow) — confirm this is intended or should also use approval
 - T11a: Migration SQL needs to be applied via Supabase Dashboard SQL Editor before deploying
