@@ -736,6 +736,22 @@ limit (~6 for HTTP/2) caused requests to queue/timeout/fail at `browser.ts:119`.
 
 ---
 
+## T11a — Client Quotations: Validate & Initiate (2026-12-07)
+**Branch**: `task/t11a-client-quotations`
+
+### What changed
+- Added `available_fees` to the lite quotations lookup so the client form can filter countries and procedures by type-specific published fees.
+- Added single-option auto-selection for the trademark "Type of Class" control.
+- Added server-side blocking when the selected client has no `client_type`.
+- Added server-side rejection for unavailable fee rows.
+- Preserved the existing client fee preview, cart, and "Pending Approval" submission flow.
+
+### Verification
+- `npm run typecheck` — passed, 0 TypeScript errors.
+- `node scripts/client-quotation-list-regression.cjs` — passed.
+- Client browser regression could not run because `frontend/.env.local` is not present in the workspace.
+- The existing class-pricing script has stale schema fixtures and remains incompatible with the current materialized-fee resolver.
+
 ## Open questions / decisions needed
 - T10a: `max_devices=2` uses hard deny (no approval flow) — confirm this is intended or should also use approval
 - T11a: Migration SQL needs to be applied via Supabase Dashboard SQL Editor before deploying

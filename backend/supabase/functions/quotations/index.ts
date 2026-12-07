@@ -116,6 +116,17 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
   if (revisionError) throw revisionError;
   const spreadsheetRevision = Number(revisionRow?.revision);
   if (!Number.isSafeInteger(spreadsheetRevision) || spreadsheetRevision < 1) throw Error('The saved fee workbook revision is invalid.');
+  let clientType: string | null = null;
+  if (profile.role === 'client' && profile.client_id) {
+    const visibleClient = (clients ?? []).find((item: any) => item.id === profile.client_id);
+    clientType = visibleClient?.client_type ?? null;
+  }
+  let feeQuery = db.from('materialized_fees').select('country_id,category,procedure_name,available,currency,official_fee,attorney_fee,total_fee').eq('revision', spreadsheetRevision);
+  if (profile.role === 'client') {
+    feeQuery = clientType ? feeQuery.eq('client_type', clientType) : feeQuery.is('client_type', null);
+  }
+  const { data: availableFees, error: availableFeesError } = await allRows(() => feeQuery.order('country_id').order('category').order('procedure_name'));
+  if (availableFeesError) throw availableFeesError;
   const visibleClients = profile.role === 'client'
     ? (clients ?? []).filter((item: any) => item.id === profile.client_id)
     : clients ?? [];
@@ -132,6 +143,13 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     services: (services ?? []).map((item: any) => ({ id: item.id, name: item.service, category: '', description: item.service, display_color: item.color })),
     projects: visibleProjects,
     countries: countries ?? [],
+    available_fees: (availableFees ?? []).map((fee: any) => ({
+      country_id: fee.country_id,
+      category: fee.category,
+      procedure_name: fee.procedure_name,
+      available: fee.available !== false,
+      currency: fee.currency,
+    })),
     categories: (feeCategories ?? []).filter((item: any) => categories.includes(item.name)),
     procedures: (procedures ?? []).map((item: any) => ({ id: item.id, name: item.description, category: item.services?.service ?? '' })).filter((item: any) => categories.includes(item.category)),
     aripo_country_ids: (countries ?? []).filter((item: any) => aripoCountries.has(String(item.name).trim().toLowerCase())).map((item: any) => item.id),
@@ -323,6 +341,7 @@ async function resolveItems(db: any, items: any[], expectedSpreadsheetRevision?:
   if (clientId) {
     const { data: resolveClient } = await db.from('clients').select('client_type').eq('id', clientId).is('deleted_at', null).maybeSingle();
     resolveClientType = resolveClient?.client_type ?? null;
+    if (!resolveClientType) throw Error('The selected client has no pricing type assigned.');
   }
   const { data: revisionRow, error: revisionError } = await db.from('spreadsheet_workbooks')
     .select('revision').eq('id', true).single();
@@ -378,6 +397,7 @@ async function resolveItems(db: any, items: any[], expectedSpreadsheetRevision?:
     if (matchingFees.length > 1) throw Error(`The workbook has multiple rates for ${category}, ${procedureName}, and the selected country.`);
     const fee = matchingFees[0];
     if (!fee) throw Error(`No matching fee found for ${category}, ${procedureName}, and the selected country.`);
+    if (fee.available === false) throw Error(fee.issue || `No pricing is available for ${category}, ${procedureName}, and the selected country.`);
     if (!procedureByKey.has(`${category}|${procedureName}`)) throw Error('The selected procedure does not belong to the selected service.');
     let pricing = fee;
     const quantity = Number(item.quantity ?? 1);
@@ -627,6 +647,7 @@ Deno.serve(async (request) => {
       if (!clientId) throw Error('A client is required.');
       const { data: client } = await db.from('clients').select('id,client_type').eq('id', clientId).is('deleted_at', null).maybeSingle();
       if (!client) throw Error('The selected client no longer exists.');
+      if (!client.client_type) throw Error('The selected client has no pricing type assigned.');
       // Load pricing snapshot for this client's type
       let pricingClientType: string | null = null;
       let pricingSnapshot: any[] | null = null;

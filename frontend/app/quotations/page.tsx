@@ -91,6 +91,7 @@ type Lookup = {
   claiming_priority_fees: AddonFee[];
   state_fees: AddonFee[];
   aripo_country_ids: string[];
+  available_fees?: Array<{ country_id: string; category: string; procedure_name: string; available: boolean; currency: string }>;
   vat_rates: Array<{ country_id: string; vat: number }>;
   pricing_sheet?: Array<{ id: string; client_type: string; item_key: string; official_fee: number; attorney_fee: number; total_fee: number; currency: string }>;
 };
@@ -399,8 +400,27 @@ export default function QuotationsPage() {
   const selectedService = serviceOptions.find((service) => service.name === category);
   // Procedure availability follows the service catalog, independently of country rates.
   const availableProcedures = lookup.procedures.filter(
-    (item) => item.category === category,
+    (item) => item.category === category && (
+      !countryIds.length ||
+      lookup.available_fees?.some((fee) =>
+        countryIds.includes(fee.country_id) &&
+        fee.category === category &&
+        fee.procedure_name === item.name &&
+        fee.available &&
+        fee.currency === "USD",
+      )
+    ),
   );
+  const availableCountries = lookup.available_fees
+    ? lookup.countries.filter((country) =>
+      lookup.available_fees?.some((fee) =>
+        fee.country_id === country.id &&
+        fee.category === category &&
+        fee.available &&
+        fee.currency === "USD",
+      ),
+    )
+    : lookup.countries;
   const effectiveClassCount = classCount;
   const changeClassEntryMode = (mode: TrademarkClassEntryMode) => {
     if (mode === classEntryMode) return;
@@ -447,8 +467,15 @@ export default function QuotationsPage() {
   useEffect(() => {
     if (classType && !classTypeOptions.includes(classType)) setClassType('');
   }, [countryIds, category, cachedFees, cachedClassRates, procedureNames, effectiveClassCount, serviceSelectionConfirmed, classType]);
+  useEffect(() => {
+    if (classTypeSelectionReady && !classType && classTypeOptions.length === 1) {
+      setClassType(classTypeOptions[0]);
+    }
+  }, [classTypeSelectionReady, classType, classTypeOptions]);
   const validServiceSelection = serviceSelectionConfirmed && serviceOptions.some((service) => service.name === category);
-  const validCountrySelection = countryIds.length > 0 && countryIds.every((id) => lookup.countries.some((country) => country.id === id));
+  const validCountrySelection = countryIds.length > 0 && countryIds.every((id) =>
+    availableCountries.some((country) => country.id === id),
+  );
   const validProcedureSelection = procedureNames.length > 0 && procedureNames.every((name) => availableProcedures.some((procedure) => procedure.name === name));
   const validClassSelection = category !== "Trademark" || (
     Boolean(classType) && classTypeOptions.includes(classType as ClassType) &&
@@ -867,7 +894,7 @@ export default function QuotationsPage() {
           {client && !client.client_type && <div className="client-pricing-tier is-warning">No pricing type assigned to your account. Contact your administrator to set your pricing tier before creating quotations.</div>}
           <form onSubmit={event => { event.preventDefault(); if (!client?.client_type) { setError("Your account has no pricing type assigned. Contact your administrator."); return; } if (!validateFeeSelection()) return; setSelected(null); setCart([]); setInvoiceDate(today()); setDiscount(0); setError(""); if (generateFees()) setModal("form"); }}>
             <label className="client-service-field">Services / Project *<select aria-label="Services / Project" value={serviceSelectionConfirmed ? category : ""} disabled={lookupLoading} onChange={event => { setCategory(event.target.value as Category); setServiceSelectionConfirmed(true); setCountryIds([]); setProcedureNames([]); setRequirementIds([]); setClassType(""); setClassCount(1); setClassEntryMode("count"); setSelectedClassNumbers([]); setError(""); }}><option value="" disabled>Select Services / Project</option>{serviceOptions.map(service => <option key={service.id} value={service.name}>{service.name}</option>)}</select></label>
-            <label className="client-country-field">Country *<select aria-label="Country" value={countryIds[0] ?? ""} disabled={!serviceSelectionConfirmed || lookupLoading} onChange={event => { setCountryIds(event.target.value ? [event.target.value] : []); setRequirementIds([]); setClassType(""); setSelectedClassNumbers([]); setError(""); }}><option value="">Select Country</option>{lookup.countries.map(country => <option key={country.id} value={country.id}>{country.name}</option>)}</select></label>
+            <label className="client-country-field">Country *<select aria-label="Country" value={countryIds[0] ?? ""} disabled={!serviceSelectionConfirmed || lookupLoading} onChange={event => { setCountryIds(event.target.value ? [event.target.value] : []); setRequirementIds([]); setClassType(""); setSelectedClassNumbers([]); setError(""); }}><option value="">Select Country</option>{availableCountries.map(country => <option key={country.id} value={country.id}>{country.name}</option>)}</select></label>
             <div className="client-procedure-field"><span>Procedure * <small>(multiple allowed)</small></span><details ref={procedureDropdown}><summary>{!serviceSelectionConfirmed ? "Select service first" : procedureNames.length ? procedureNames.join(", ") : "Select Procedure"}</summary><div>{availableProcedures.map(procedure => <label key={procedure.id}><input type="checkbox" disabled={!serviceSelectionConfirmed} checked={procedureNames.includes(procedure.name)} onChange={event => { const checked = event.target.checked; setProcedureNames(current => checked ? [...current, procedure.name] : current.filter(name => name !== procedure.name)); setError(""); }} />{procedure.name}</label>)}</div></details></div>
             {category === "Trademark" && <>
               <label className="client-class-type">Type of class *<select aria-label="Type of class" disabled={!classTypeSelectionReady || lookupLoading || feeFetchInProgress} value={classType} onChange={event => { setClassType(event.target.value as ClassType); setError(""); }}><option value="">{!serviceSelectionConfirmed || !countryIds.length ? "Select service and country first" : !procedureNames.length ? "Select procedure first" : feeFetchInProgress ? "Loading class rates…" : classTypeOptions.length === 0 ? "No class types available" : "Select Type of class"}</option>{classTypeOptions.map(type => <option key={type} value={type}>{type === 'Multi-class' ? 'Multi class' : type}</option>)}</select></label>
