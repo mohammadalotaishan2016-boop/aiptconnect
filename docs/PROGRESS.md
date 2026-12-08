@@ -846,3 +846,23 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Tests:** signed GET 200 for all 31 sources + `/clients`; route 401 and page 307 without login; tsc clean.
 - **Not yet run:** logged-in browser test and actual Excel/PDF download (user).
 - **Note:** `pt_clients` has `deleted_at` but the patent queries do not filter it (soft-deleted patent clients appear). Decision needed.
+
+### L1a status summary (2026-12-08)
+- **Done:**
+  - Local Laravel integration works.
+  - All 31 sources and `/clients` return 200.
+  - The UI has search, sort, pagination and Excel/PDF export.
+  - Results are recorded in `ipt-connect-pack/docs/tasks/L1a-laravel-integration.md`, section 13.
+- **Next (user):**
+  - Browser test logged in as administrator, including the Excel and PDF downloads.
+  - Postman test.
+  - Then merge `task/l1a-external-sql-fixes` in `D:\AIPT` and `task/t14a-external-fix` here (never push to `main`).
+- **Open questions:**
+  1. Filter `pt_clients.deleted_at` in the patent queries?
+  2. Hide the `/admin/*` sidebar links from sub_administrator?
+  3. Keep or remove the unused `aipt-external-clients` Edge Function?
+  4. CLAUDE.md says `users.role`, but the app uses `profiles.role`. Update CLAUDE.md?
+- **Decisions made:**
+  - `/admin/*` is administrator only and `/client-dashboard/*` is client only.
+  - L1a is local only and GET only.
+  - Laravel 5xx details are never shown in the browser.
