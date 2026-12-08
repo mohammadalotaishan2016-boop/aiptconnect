@@ -866,3 +866,17 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - `/admin/*` is administrator only and `/client-dashboard/*` is client only.
   - L1a is local only and GET only.
   - Laravel 5xx details are never shown in the browser.
+- **User answers (2026-12-08):**
+  - Roles confirmed: `/admin/*` is administrator only and `/client-dashboard/*` is client only.
+  - Q2: do NOT hide the sidebar links.
+  - Q3: asked for a production impact check (see below).
+- **Production impact check (read-only, nothing changed):**
+  - `main`, the live app, still calls the `aipt-external-clients` Edge Function. Deleting the function now would break the live External Data page.
+  - If this branch is deployed as it is, production shows no data:
+    - the route only allows `http://127.0.0.1` / `localhost`;
+    - `amplify.yml` does not write `LARAVEL_API_*` to `.env.production`;
+    - the Amplify server cannot reach a local Laravel anyway.
+  - Before production we need a decision:
+    - production Laravel URL (https);
+    - the IP allowlist for Amplify/Supabase egress;
+    - deploying the 4 SQL fixes to production Laravel.
