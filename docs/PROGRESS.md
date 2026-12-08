@@ -924,3 +924,9 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - Laravel has no `client_visible` flag, so clients now see every Laravel requirement.
 - "Manage records" (admin form on the same page) still edits Supabase requirements, which this page no longer shows.
 - Production also needs the L1b steps: `ExternalDataController` deployed on aipterp.com and the Amplify env vars set.
+- **L1c update (2026-12-08):**
+  - Service filter hidden (user: no services in Laravel).
+  - Country and Procedure now list every Laravel country and procedure (the route calls `requirements`, `countries` and `procedures` in parallel).
+  - Requirements PDF is A4 portrait in Times New Roman, through the shared `printHtml()` in `table-files.ts`.
+  - Full notes are in `ipt-connect-pack/docs/tasks/L1a-laravel-integration.md`, section L1c.
+  - **Open:** Laravel `requirments.approval_status` is not filtered. Should clients see only approved rows?

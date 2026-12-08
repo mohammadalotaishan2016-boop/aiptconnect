@@ -23,6 +23,10 @@ export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 
 type LaravelRequirement = { id: number | string; Requirements?: string | null; country?: string | null; procedure?: string | null; created_at?: string | null };
+type LaravelCountry = { id: number | string; country_name?: string | null; code?: string | null };
+type LaravelProcedure = { id: number | string; procedure_name?: string | null };
+const list = <T,>(body: { data: unknown }) => (Array.isArray(body.data) ? (body.data as T[]) : []);
+const key = (value: string) => value.trim().toLocaleLowerCase();
 
 /**
  * GET /api/client/requirements — requirements catalog from Laravel for any active user.
@@ -32,23 +36,34 @@ type LaravelRequirement = { id: number | string; Requirements?: string | null; c
 export async function GET() {
   try {
     await requireRequirementsView();
-    const body = await laravelGet('requirements');
-    const rows = Array.isArray(body.data) ? (body.data as LaravelRequirement[]) : [];
-    const data = rows.map(row => {
-      const country = row.country?.trim() || '', procedure = row.procedure?.trim() || '';
+    // One round trip each, in parallel: requirements plus the full country and procedure lists for the filters.
+    const [requirementBody, countryBody, procedureBody] = await Promise.all([
+      laravelGet('requirements'), laravelGet('countries'), laravelGet('procedures'),
+    ]);
+    const countries = list<LaravelCountry>(countryBody)
+      .filter(c => c.country_name?.trim())
+      .map(c => ({ id: String(c.id), name: c.country_name!.trim(), abbreviation: c.code ?? undefined }));
+    const procedures = list<LaravelProcedure>(procedureBody)
+      .filter(p => p.procedure_name?.trim())
+      .map(p => ({ id: String(p.id), description: p.procedure_name!.trim() }));
+    // Laravel requirements carry names only; link them to the lists by name (case-insensitive).
+    const countryByName = new Map(countries.map(c => [key(c.name), c]));
+    const procedureByName = new Map(procedures.map(p => [key(p.description), p]));
+    const data = list<LaravelRequirement>(requirementBody).map(row => {
+      const countryName = row.country?.trim() || '', procedureName = row.procedure?.trim() || '';
+      const country = countryName ? countryByName.get(key(countryName)) ?? { id: countryName, name: countryName } : undefined;
+      const procedure = procedureName ? procedureByName.get(key(procedureName)) ?? { id: procedureName, description: procedureName } : undefined;
       return {
         id: String(row.id),
-        country_id: country,
-        service_id: null,
-        procedure_id: procedure || null,
+        country_id: country?.id ?? '',
+        procedure_id: procedure?.id ?? null,
         description: row.Requirements ?? '',
         created_at: row.created_at ?? null,
-        country: country ? { id: country, name: country } : undefined,
-        service: null,
-        procedure: procedure ? { id: procedure, description: procedure, service_id: '' } : undefined,
+        country,
+        procedure,
       };
     });
-    return NextResponse.json({ data }, { headers });
+    return NextResponse.json({ data, countries, procedures }, { headers });
   } catch (cause) {
     const { error, status } = laravelErrorResponse(cause, 'client requirements route');
     return NextResponse.json({ error }, { status, headers });

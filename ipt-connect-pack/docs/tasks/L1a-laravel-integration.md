@@ -386,3 +386,51 @@ I-deploy ang mga pagbabago sa ExternalDataController (commits 644f35f47 at 6c3d9
 Iwanang blangko ang allowed_ips ng integration, ayon sa desisyon mo.
 Subukan ang preview, saka i-merge sa main. Tanggalin lang ang Edge Function na aipt-external-clients kapag gumagana na ito sa production.
 Na-record na sa PROGRESS.md ang mga desisyon at ang mga hakbang na ito.
+## L1c: client Requirements page from Laravel (2026-12-08, branch: task/l1c-client-requirements-laravel)
+
+**Decisions (user):**
+- `/client-dashboard/requirements` uses Laravel requirements instead of Supabase, locally first and then in production.
+- Laravel has no services table, so the **Service filter is hidden**. It comes back when Laravel has services.
+- The PDF download uses an **A4 portrait** layout.
+
+**Data flow (GET only):**
+1. The browser calls `GET /api/client/requirements` (Next.js server route).
+2. The route allows an administrator, or a client with `requirements.view` (the shared permission map).
+3. The route makes 3 signed Laravel calls in parallel:
+   `/api/external/data?source=requirements`, `source=countries`, `source=procedures`.
+4. The route returns `{ data, countries, procedures }`:
+   - Requirements are linked to countries and procedures by name (case-insensitive), because Laravel returns names only.
+   - Country shows **All countries** plus every Laravel country.
+   - Procedure shows **All procedures** plus every Laravel procedure.
+
+**Files:**
+- `frontend/src/lib/laravel-api.ts`: the shared signed Laravel GET, used by the admin External Data route and the client route.
+- `frontend/app/api/client/requirements/route.ts`: the new client route.
+- `frontend/app/client-dashboard/requirements/page.tsx`: Service filter hidden; full Laravel country and procedure lists; A4 PDF.
+- `frontend/src/lib/table-files.ts`: the shared `printHtml()` print step, also used by `exportTable` (other exports are unchanged).
+- `frontend/scripts/client-requirements-laravel-check.cjs`: a browser check for a real client login. Credentials come only from env vars.
+
+**PDF (A4 portrait):**
+- Times New Roman, black text, #17a2b8 accents.
+- One block per requirement: countries, procedure, bullet items.
+- Blocks never split across pages.
+- "Download all as PDF" lists the active filters; the per-card "Download PDF" prints one requirement.
+
+**Errors:**
+- With no session, the route returns 401 and the page redirects to `/login`.
+- If Laravel is unreachable, the page shows "Unable to reach the Laravel API. Please try again later." with Retry.
+- Laravel 5xx details are logged server-side only.
+- An empty list shows "No requirements are available yet." instead of a filter message.
+
+**Tests (local, 2026-12-08):**
+- Signed calls to local Laravel all returned 200: requirements 20 rows, countries 20, procedures 20 (seed data, no cap in the query).
+- All 20 requirements matched a Laravel country and procedure by name.
+- `tsc --noEmit` passed with 0 errors, and `next build` succeeded.
+- Without login: the route returns 401 and the page returns 307 to `/login`.
+- **Not yet run:** a real client login. Run `node scripts/client-requirements-laravel-check.cjs` with `CHECK_CLIENT_EMAIL` and `CHECK_CLIENT_PASSWORD` set (and `CHECK_ORIGIN=http://localhost:3000`).
+
+**Open items:**
+- Laravel `requirments.approval_status` (pending, approved, disapproved) is not filtered, so clients also see pending and disapproved rows. Should only "approved" be shown? That needs a Laravel query change and deploy.
+- Laravel has no `client_visible` flag, and no country flag image.
+- "Manage records" on this page still edits Supabase requirements.
+- Production needs the L1b steps (Laravel `ExternalDataController` deployed on aipterp.com, Amplify `LARAVEL_API_*` set).

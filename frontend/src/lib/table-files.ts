@@ -2,7 +2,7 @@ import { toPlainText } from './plain-text';
 export type TableColumn = { key: string; label: string };
 export type TableRow = Record<string, unknown>;
 const valueText = (value: unknown) => toPlainText(value == null ? '' : String(value));
-const escapeHtml = (value: unknown) => valueText(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
+export const escapeHtml = (value: unknown) => valueText(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 export async function exportTable(title: string, columns: TableColumn[], rows: TableRow[], format: 'xlsx' | 'pdf') {
   if (format === 'xlsx') {
     const { Workbook } = await import('exceljs');
@@ -21,10 +21,15 @@ export async function exportTable(title: string, columns: TableColumn[], rows: T
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     return;
   }
+  const html ='<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>@page{size:A4 landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#172e43}h1{font-size:23px;margin:0 0 8px}p{color:#526675}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#e8f4f7;text-align:left}th,td{padding:8px;border:1px solid #dce5eb;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}thead{display:table-header-group}tr{break-inside:avoid}h1,p{break-after:avoid}</style></head><body><h1>' + escapeHtml(title) + '</h1><p>' + rows.length + ' matching records · Generated ' + escapeHtml(new Date().toLocaleString()) + '</p><table><thead><tr>' + columns.map((column) => '<th>' + escapeHtml(column.label) + '</th>').join('') + '</tr></thead><tbody>' + (rows.length ? rows.map((row) => '<tr>' + columns.map(({ key }) => '<td>' + escapeHtml(row[key]) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + columns.length + '">No matching records.</td></tr>') + '</tbody></table></body></html>';
+  await printHtml(title, html);
+}
+
+/** Prints a full HTML document through a hidden iframe (browser "Save as PDF"). Shared by every PDF export. */
+export async function printHtml(title: string, html: string) {
   const frame = document.createElement('iframe');
   frame.title = title + ' PDF report';
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1100px;height:800px;border:0';
-  const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>@page{size:A4 landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#172e43}h1{font-size:23px;margin:0 0 8px}p{color:#526675}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#e8f4f7;text-align:left}th,td{padding:8px;border:1px solid #dce5eb;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}thead{display:table-header-group}tr{break-inside:avoid}h1,p{break-after:avoid}</style></head><body><h1>' + escapeHtml(title) + '</h1><p>' + rows.length + ' matching records · Generated ' + escapeHtml(new Date().toLocaleString()) + '</p><table><thead><tr>' + columns.map((column) => '<th>' + escapeHtml(column.label) + '</th>').join('') + '</tr></thead><tbody>' + (rows.length ? rows.map((row) => '<tr>' + columns.map(({ key }) => '<td>' + escapeHtml(row[key]) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + columns.length + '">No matching records.</td></tr>') + '</tbody></table></body></html>';
   await new Promise<void>((resolve, reject) => {
     frame.onload = async () => {
       try {
