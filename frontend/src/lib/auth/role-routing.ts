@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 type ProfileRole = 'administrator' | 'client' | 'sub_administrator';
 
-const destinations: Record<ProfileRole, string> = {
+/** Home page for each role. Shared with middleware.ts for wrong-role redirects. */
+export const destinations: Record<ProfileRole, string> = {
   administrator: '/overview',
   sub_administrator: '/overview',
   client: '/client-dashboard',

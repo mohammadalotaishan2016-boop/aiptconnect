@@ -810,3 +810,14 @@ Also, `AIPT_API_URL` cannot be `127.0.0.1:8000`: Supabase runs in the cloud and 
 
 **Decisions:** tunnel for testing (not the production Laravel yet). Role is read from `profiles`, as the rest of the app does.
 **Open question:** CLAUDE.md says `users.role`, but the app uses `profiles.role`. Confirm which name is canonical.
+
+### T14a fix, part 2: role-based route guard (2026-12-08, same branch)
+**Decision (user):** `/admin/*` = administrator only (sub_administrator blocked too). `/client-dashboard/*` = client only.
+External data function = administrator only.
+- `frontend/middleware.ts`: server-side role guard. Reads `profiles.role` + `status`; a wrong role is redirected to
+  their home (`/overview` or `/client-dashboard`); not active or no profile goes to `/login`.
+- `frontend/src/lib/permissions.ts`: new action `use_admin_pages` (administrator only). `use_client_dashboard` is now client only.
+- `frontend/src/lib/auth/role-routing.ts`: `destinations` exported and reused by middleware (no duplicate map).
+- `aipt-external-clients`: `ALLOWED_ROLES` = administrator only (still needs deploy).
+**Tests:** guard matrix checked for all roles; dev server: all listed links redirect to /login when not logged in (307).
+**Open:** the admin sidebar still shows the `/admin/*` links (News Feed, External Data) to sub_administrator; clicking one redirects to /overview. Hide them by role? (needs the user's decision)

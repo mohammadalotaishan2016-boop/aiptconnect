@@ -8,8 +8,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-// Roles allowed to read external data (same role names as profiles.role).
-const ALLOWED_ROLES = new Set(["administrator", "sub_administrator"]);
+// Only administrators may read external data (profiles.role).
+const ALLOWED_ROLES = new Set(["administrator"]);
 
 // Laravel signs and verifies this exact path (query string excluded).
 const API_PATH = "/api/external/data";

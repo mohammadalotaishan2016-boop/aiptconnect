@@ -2,8 +2,11 @@ import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
+import { can } from './src/lib/permissions';
+import { destinations } from './src/lib/auth/role-routing';
 
 const CLIENT_PREFIXES = ['/client-dashboard'];
+const ADMIN_PREFIXES = ['/admin'];
 
 const PROTECTED_PREFIXES = [
   '/overview',
@@ -99,11 +102,33 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Device session validation for client routes
   const isClientRoute = CLIENT_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(p + '/'),
   );
+  const isAdminRoute = ADMIN_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + '/'),
+  );
 
+  // Role guard: /admin/* is administrator only, /client-dashboard/* is client only.
+  // Role and status come from the profiles table, never from user metadata.
+  if (isAdminRoute || isClientRoute) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, status')
+      .eq('id', user.id)
+      .maybeSingle();
+    const role = profile?.status === 'active' ? String(profile.role ?? '') : '';
+    const action = isAdminRoute ? 'use_admin_pages' : 'use_client_dashboard';
+
+    if (!can(role, action)) {
+      const target = request.nextUrl.clone();
+      target.pathname = destinations[role as keyof typeof destinations] ?? '/login';
+      target.search = '';
+      return withSecurityHeaders(NextResponse.redirect(target));
+    }
+  }
+
+  // Device session validation for client routes
   if (isClientRoute) {
     const fp = request.cookies.get('aipt-device-fp')?.value;
     if (fp) {
