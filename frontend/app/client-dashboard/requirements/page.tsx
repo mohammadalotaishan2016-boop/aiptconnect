@@ -12,7 +12,7 @@ import './client-requirements.css';
 type Requirement = { id: string; country_id: string; service_id: string | null; procedure_id: string | null; description: string; country?: ReferenceCountry; service?: { id: string; service: string } | null; procedure?: { id: string; description: string; service_id: string } };
 type Group = { id: string; service: string; procedure: string; description: string; countries: ReferenceCountry[] };
 function ClientRequirementsPage() {
-  const { data, loading, error, retry } = useClientReferenceData<{ data: Requirement[] }>('requirements?catalog=true');
+  const { data, loading, error, retry } = useClientReferenceData<{ data: Requirement[] }>('/api/client/requirements');
   const [service, setService] = useState(''), [countries, setCountries] = useState<string[]>([]), [procedure, setProcedure] = useState(''), [search, setSearch] = useState('');
   const [page, setPage] = useState(1), [expanded, setExpanded] = useState<string[]>([]), [exportError, setExportError] = useState('');
   const rows = data?.data || [];

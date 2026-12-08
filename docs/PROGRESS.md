@@ -906,3 +906,21 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
    - `LARAVEL_API_PRIVATE_KEY` (one line with `\n`)
 2. On production Laravel, deploy `ExternalDataController` (commits `644f35f47` and `6c3d96e4c`) and leave the integration's `allowed_ips` blank.
 3. Test the preview, then merge to main. Remove the `aipt-external-clients` Edge Function only after production works.
+
+## L1c: client Requirements page reads from Laravel (2026-12-08, branch: task/l1c-client-requirements-laravel)
+**Decision (user):** `/client-dashboard/requirements` uses Laravel requirements instead of Supabase, locally and in production.
+- Verified first: signed `GET /api/external/data?source=requirements` on local Laravel returned 200 with 20 rows
+  (`id, Requirements, country, procedure, created_at`). No row was missing a country or procedure.
+- New `frontend/src/lib/laravel-api.ts`: the shared, server-only, signed Laravel GET (moved from the admin route, same behavior).
+- `app/api/admin/external-clients/route.ts` now uses the helper. Same guard and same responses.
+- New `GET /api/client/requirements`: always `source=requirements`. Allows administrator, or a client with
+  `requirements.view`, using the shared permission map (the same rule as the old Edge Function).
+  Rows are mapped to the page's existing shape.
+- `ClientReference.tsx`: `/api/...` paths call this app's own routes. The client requirements page uses `/api/client/requirements`.
+- Production works through the env vars `amplify.yml` already passes. No new variables.
+
+**Open questions**
+- Laravel `requirments` has no service and no flag: the Service filter shows nothing and cards show no flags. Should we extend the Laravel query?
+- Laravel has no `client_visible` flag, so clients now see every Laravel requirement.
+- "Manage records" (admin form on the same page) still edits Supabase requirements, which this page no longer shows.
+- Production also needs the L1b steps: `ExternalDataController` deployed on aipterp.com and the Amplify env vars set.

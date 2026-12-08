@@ -17,8 +17,11 @@ export async function clientReferenceRequest<T>(path: string): Promise<T> {
   const cacheKey = `${session.user.id}:${path}`;
   const cached = referenceCache.get(cacheKey);
   if (cached !== undefined) return cached as T;
-  const response = await fetchSupabaseFunction(path, { headers: { Authorization: `Bearer ${session.access_token}` } });
-  const body = await response.json();
+  // Paths starting with /api/ are this app's own server routes (cookie session); others are Edge Functions.
+  const response = path.startsWith('/api/')
+    ? await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    : await fetchSupabaseFunction(path, { headers: { Authorization: `Bearer ${session.access_token}` } });
+  const body = await response.json().catch(() => ({}));
   if (!response.ok) throw Error(body.error || 'Unable to load client data.');
   const recordCount = Array.isArray(body) ? body.length : Array.isArray(body?.data) ? body.data.length : 1;
   referenceCache.set(cacheKey, body, 60_000, recordCount);
