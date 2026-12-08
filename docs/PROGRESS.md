@@ -885,3 +885,24 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   Tests: 200 for `/clients` (60), `source=all` (80) and `patent_clients` (20).
   The local database has 0 soft-deleted rows, so the counts did not change.
 - **Q4 done:** CLAUDE.md now says `profiles.role` / `profiles.status` / `public.profiles` (the real table). No code changed.
+
+## L1b: production prep for External Data (2026-12-08, branch: task/l1b-production-external)
+**Decisions (user):**
+- Blank `allowed_ips` on the production Laravel integration. Protection comes from the API key, the RSA signature, the 120s timestamp and the nonce.
+- Plan approved.
+**Done:**
+- `route.ts`: accepts `https://` for any host, or `http://` on 127.0.0.1/localhost only. Error text is generic; details are logged server-side.
+- `amplify.yml`: writes `LARAVEL_API_URL/PATH/KEY/PRIVATE_KEY` to `.env.production` only if set (server-only, never NEXT_PUBLIC).
+**Tests:**
+- YAML parses.
+- tsc clean.
+- Route returns 401 and the page 307 without login.
+- Simulated the amplify.yml write with a FAKE RSA key, loaded through `@next/env`, and the key parsed.
+**User actions (not done by Claude):**
+1. Amplify Console, on a preview branch first, set:
+   - `LARAVEL_API_URL` = the https URL of aipterp.com
+   - `LARAVEL_API_PATH` = `/api/external/clients`
+   - `LARAVEL_API_KEY`
+   - `LARAVEL_API_PRIVATE_KEY` (one line with `\n`)
+2. On production Laravel, deploy `ExternalDataController` (commits `644f35f47` and `6c3d96e4c`) and leave the integration's `allowed_ips` blank.
+3. Test the preview, then merge to main. Remove the `aipt-external-clients` Edge Function only after production works.

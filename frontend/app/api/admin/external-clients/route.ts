@@ -18,12 +18,15 @@ export async function GET(request: NextRequest) {
     const apiKey = process.env.LARAVEL_API_KEY?.trim();
     const privateKey = process.env.LARAVEL_API_PRIVATE_KEY?.replace(/\\n/g, '\n').trim();
     if (!apiBase || !configuredPath || !apiKey || !privateKey) {
-      return jsonError('Local Laravel connection is not configured. Check the server-only Laravel API settings.', 503);
+      return jsonError('External data is not configured yet.', 503);
     }
 
+    // Production must use HTTPS. Plain HTTP is allowed only for the local Artisan server.
     const baseUrl = new URL(apiBase);
-    if (baseUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(baseUrl.hostname)) {
-      return jsonError('Laravel API must use the local HTTP development server.', 503);
+    const isLocalHttp = baseUrl.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(baseUrl.hostname);
+    if (baseUrl.protocol !== 'https:' && !isLocalHttp) {
+      console.error('external-clients: LARAVEL_API_URL must be https (or http on 127.0.0.1/localhost).');
+      return jsonError('External data connection is misconfigured.', 503);
     }
 
     const source = request.nextUrl.searchParams.get('source') || 'all';
@@ -61,7 +64,10 @@ export async function GET(request: NextRequest) {
       signal: AbortSignal.timeout(15000),
     }).catch(() => null);
 
-    if (!upstream) return jsonError('Unable to reach the local Laravel API at 127.0.0.1:8000.', 503);
+    if (!upstream) {
+      console.error(`external-clients: Laravel API unreachable at ${baseUrl.origin}`);
+      return jsonError('Unable to reach the Laravel API. Please try again later.', 503);
+    }
     const body = await upstream.json().catch(() => null);
     if (!upstream.ok) {
       const message = body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'

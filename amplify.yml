@@ -18,6 +18,11 @@ applications:
             - if [ -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then printf 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=%s\n' "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" >> .env.production; else printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$NEXT_PUBLIC_SUPABASE_ANON_KEY" >> .env.production; fi
             - printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SUPABASE_SERVICE_ROLE_KEY" >> .env.production
             - printf 'LIBRETRANSLATE_URL=%s\n' "$LIBRETRANSLATE_URL" >> .env.production
+            # Laravel external data (server-only, never NEXT_PUBLIC). Private key: one line with literal \n.
+            - if [ -n "$LARAVEL_API_URL" ]; then printf 'LARAVEL_API_URL=%s\n' "$LARAVEL_API_URL" >> .env.production; fi
+            - if [ -n "$LARAVEL_API_PATH" ]; then printf 'LARAVEL_API_PATH=%s\n' "$LARAVEL_API_PATH" >> .env.production; fi
+            - if [ -n "$LARAVEL_API_KEY" ]; then printf 'LARAVEL_API_KEY=%s\n' "$LARAVEL_API_KEY" >> .env.production; fi
+            - if [ -n "$LARAVEL_API_PRIVATE_KEY" ]; then printf 'LARAVEL_API_PRIVATE_KEY="%s"\n' "$LARAVEL_API_PRIVATE_KEY" >> .env.production; fi
             - npm run build
       artifacts:
         baseDirectory: .next
