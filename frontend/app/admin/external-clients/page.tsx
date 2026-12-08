@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchSupabaseFunction } from '../../../src/lib/supabase/browser';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -355,7 +354,10 @@ export default function ExternalDataPage() {
     setError('');
     setRows([]);
     try {
-      const response = await fetchSupabaseFunction(`aipt-external-clients?source=${encodeURIComponent(src)}`);
+      const response = await fetch(`/api/admin/external-clients?source=${encodeURIComponent(src)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
         const reason = body.upstream_message ? ` (${body.upstream_message})` : '';
@@ -479,7 +481,9 @@ export default function ExternalDataPage() {
                         </span>
                       ) : col.key === 'department' ? (
                         <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 12, background: '#e0f7fa', color: '#00695c', fontSize: '0.8rem', fontWeight: 500 }}>
-                          {formatCell(row[col.key], col.key)}
+                          {col.key === 'department' && !row.department && Array.isArray(row.departments)
+                            ? row.departments.map((item) => item && typeof item === 'object' && 'department' in item ? String(item.department) : '').filter(Boolean).join(', ')
+                            : formatCell(row[col.key], col.key)}
                         </span>
                       ) : (
                         formatCell(row[col.key], col.key)

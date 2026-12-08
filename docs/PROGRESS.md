@@ -821,3 +821,16 @@ External data function = administrator only.
 - `aipt-external-clients`: `ALLOWED_ROLES` = administrator only (still needs deploy).
 **Tests:** guard matrix checked for all roles; dev server: all listed links redirect to /login when not logged in (307).
 **Open:** the admin sidebar still shows the `/admin/*` links (News Feed, External Data) to sub_administrator; clicking one redirects to /overview. Hide them by role? (needs the user's decision)
+
+## L1a — Laravel local integration (2026-12-08, branch: task/t14a-external-fix)
+**Root cause:** the page called the remote Supabase Edge Function, which cannot reach `127.0.0.1:8000`. No
+Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP (`localhost/AIPT/public`).
+**Done:**
+- `frontend/app/api/admin/external-clients/route.ts` (server-only, administrator, GET-only, RSA-SHA256 signing):
+  `source=all` uses `LARAVEL_API_PATH` (`/api/external/clients`); other sources use `/api/external/data?source=X`.
+- `frontend/app/admin/external-clients/page.tsx`: calls the route; shows `departments[]` as a comma list.
+- `frontend/.env.local` (not committed): `LARAVEL_API_URL=http://127.0.0.1:8000`; `LARAVEL_API_KEY`, `LARAVEL_API_PRIVATE_KEY` server-only.
+**Tests (actually run):** Artisan on :8000 running; signed GET `/api/external/clients` 200 (60 clients);
+`/data?source=countries` 200; `/data?source=trademark_clients` 200; Next route without login 401; page without login 307 to /login.
+**Not yet run:** logged-in administrator in the browser; Postman (by the user).
+**Not deployed.** The Supabase Edge Function is no longer used by this page (kept, unchanged).
