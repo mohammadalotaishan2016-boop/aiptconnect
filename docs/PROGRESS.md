@@ -880,3 +880,8 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
     - production Laravel URL (https);
     - the IP allowlist for Amplify/Supabase egress;
     - deploying the 4 SQL fixes to production Laravel.
+- **Q1 done:** the three `pt_clients` queries in Laravel (`/clients`, `source=all`, `patent_clients`) now filter `deleted_at IS NULL`.
+  Commit `6c3d96e4c` on `D:\AIPT` branch `task/l1a-external-sql-fixes`.
+  Tests: 200 for `/clients` (60), `source=all` (80) and `patent_clients` (20).
+  The local database has 0 soft-deleted rows, so the counts did not change.
+- **Q4 done:** CLAUDE.md now says `profiles.role` / `profiles.status` / `public.profiles` (the real table). No code changed.

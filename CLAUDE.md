@@ -34,7 +34,7 @@ Task files live in `docs/tasks/`. Progress notes live in `docs/PROGRESS.md`.
 - The service_role key is server-only. Never in browser code or NEXT_PUBLIC_ variables.
 
 ## ROLES (fixed)
-Exactly three roles in `users.role`: **"administrator"**, **"client"**, and **"sub_administrator"**.
+Exactly three roles in `profiles.role`: **"administrator"**, **"client"**, and **"sub_administrator"**.
 - Do not add roles, role-like flags, or permission fields. If the code needs more, stop and ask.
 - administrator: platform-level. Full access. Manages users, invitations, approvals, max_devices,
   suspend/deactivate/unlock, unblock requests, device force-logout, audit logs, fee data writes.
@@ -45,11 +45,11 @@ Exactly three roles in `users.role`: **"administrator"**, **"client"**, and **"s
   only, manages own profile, password, and own devices.
 - ONE shared permission map (role -> allowed actions) used by API guards AND UI visibility.
 - Enforce role and tenant checks on the server AND with database RLS.
-- Read the role from the `users` table, never from user-editable metadata.
+- Read the role from the `profiles` table, never from user-editable metadata.
 - Nobody can change their own role or their own max_devices.
 
 ## USER STATUS MODEL (fixed, one status per user)
-`users.status` has exactly these values:
+`profiles.status` has exactly these values:
 
 | Status | Meaning |
 |---|---|
@@ -69,7 +69,7 @@ Exactly three roles in `users.role`: **"administrator"**, **"client"**, and **"s
 Next.js (App Router), TypeScript, MUI, Supabase (PostgreSQL, Auth, Realtime, Storage),
 React Hook Form, Zod, TanStack Table, React Query, Node.js, REST API, AWS Amplify, GitHub, Docker.
 - This replaces MongoDB/Mongoose. If data still lives in MongoDB, audit it and ask before migrating.
-- Prefer Supabase Auth with a `public.users` profile table where id = `auth.users.id`.
+- Prefer Supabase Auth with the `public.profiles` table where id = `auth.users.id`.
   If the code uses NextAuth/Auth.js, show me the options and wait. Never keep two auth systems.
 
 ## DESIGN SYSTEM (every page, admin and client)
