@@ -1,4 +1,3 @@
-
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -9,66 +8,79 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
+// Roles allowed to read external data (same role names as profiles.role).
+const ALLOWED_ROLES = new Set(["administrator", "sub_administrator"]);
+
+// Laravel signs and verifies this exact path (query string excluded).
+const API_PATH = "/api/external/data";
+const UPSTREAM_TIMEOUT_MS = 25_000;
+
 function jsonResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: {
-      ...corsHeaders,
-      "Content-Type": "application/json",
-    },
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 }
 
 function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
+  for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 
-async function sha256(data: Uint8Array): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return toHex(new Uint8Array(hash));
+async function sha256Hex(data: Uint8Array): Promise<string> {
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
+}
+
+/**
+ * Accepts either a full PEM ("-----BEGIN PRIVATE KEY-----...") or the bare
+ * base64 body, with real or escaped ("\n") line breaks. Returns PKCS#8 DER bytes.
+ */
+function privateKeyToDer(secret: string): Uint8Array {
+  const base64 = secret
+    .replace(/\\n/g, "\n")
+    .replace(/-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+}
+
+/**
+ * Accepts "https://host", "https://host/", "https://host/api/external" or
+ * "https://host/api/external/clients" and returns "https://host".
+ */
+function normalizeBaseUrl(value: string): string {
+  return value
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/api\/external(\/(clients|data|sources))?$/, "")
+    .replace(/\/+$/, "");
 }
 
 async function createSignature(
-  privateKeyB64: string,
+  privateKeySecret: string,
   timestamp: string,
   nonce: string,
   path: string,
 ): Promise<string> {
-  const binary = atob(privateKeyB64.trim());
-  const keyBytes = Uint8Array.from(
-    binary,
-    (char) => char.charCodeAt(0),
-  );
-
   const privateKey = await crypto.subtle.importKey(
     "pkcs8",
-    keyBytes.buffer,
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      hash: "SHA-256",
-    },
+    privateKeyToDer(privateKeySecret),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"],
   );
 
-  const bodyHash = await sha256(new Uint8Array());
-
+  // GET request: body is empty. Must match Laravel AuthenticateApiIntegration.
   const canonicalString = [
     "GET",
     path,
     timestamp,
     nonce,
-    bodyHash,
+    await sha256Hex(new Uint8Array()),
   ].join("\n");
 
   const signature = await crypto.subtle.sign(
@@ -86,130 +98,142 @@ Deno.serve(async (req: Request) => {
   }
 
   if (req.method !== "GET" && req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405);
+    return jsonResponse({ error: "Method not allowed." }, 405);
   }
 
   try {
-    // Verify that the caller is an authenticated Supabase user.
+    // 1. Authenticated Supabase user.
     const authHeader = req.headers.get("Authorization");
-
     if (!authHeader?.startsWith("Bearer ")) {
-      return jsonResponse(
-        { error: "Authentication required" },
-        401,
-      );
+      return jsonResponse({ error: "Please sign in to view external data." }, 401);
     }
-
-    const token = authHeader.slice(7);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseKey =
-      Deno.env.get("SUPABASE_ANON_KEY") ??
-      Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-
-    if (!supabaseUrl || !supabaseKey) {
-      throw new Error("Supabase authentication configuration is missing");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("aipt-external-clients: Supabase env is missing");
+      return jsonResponse({ error: "External data is not configured yet." }, 503);
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
+    const db = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data: userData, error: authError } =
-      await supabase.auth.getUser(token);
-
+    const { data: userData, error: authError } = await db.auth.getUser(
+      authHeader.slice(7),
+    );
     if (authError || !userData.user) {
+      return jsonResponse({ error: "Your session has expired. Please sign in again." }, 401);
+    }
+
+    // 2. Role and status from the profile table (never from user metadata).
+    const { data: profile, error: profileError } = await db
+      .from("profiles")
+      .select("role, status")
+      .eq("id", userData.user.id)
+      .single();
+
+    if (profileError || !profile) {
+      return jsonResponse({ error: "Your account profile could not be found." }, 403);
+    }
+    if (profile.status !== "active") {
+      return jsonResponse({ error: "Your account is not active." }, 403);
+    }
+    if (!ALLOWED_ROLES.has(profile.role)) {
+      return jsonResponse({ error: "You do not have access to external data." }, 403);
+    }
+
+    // 3. Server-side secrets for the Laravel API.
+    const apiKey = Deno.env.get("AIPT_API_KEY");
+    const apiBaseUrl = Deno.env.get("AIPT_API_URL");
+    const privateKeySecret = Deno.env.get("AIPT_PRIVATE_KEY_B64");
+    if (!apiKey || !apiBaseUrl || !privateKeySecret) {
+      console.error("aipt-external-clients: AIPT_* secrets are missing", {
+        AIPT_API_KEY: Boolean(apiKey),
+        AIPT_API_URL: Boolean(apiBaseUrl),
+        AIPT_PRIVATE_KEY_B64: Boolean(privateKeySecret),
+      });
+      return jsonResponse({ error: "External data is not configured yet." }, 503);
+    }
+
+    // 4. Signed request to Laravel.
+    const source = new URL(req.url).searchParams.get("source") || "all";
+    const apiUrl =
+      normalizeBaseUrl(apiBaseUrl) + API_PATH + `?source=${encodeURIComponent(source)}`;
+
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const nonce = toHex(crypto.getRandomValues(new Uint8Array(16)));
+
+    let signature: string;
+    try {
+      signature = await createSignature(privateKeySecret, timestamp, nonce, API_PATH);
+    } catch (error) {
+      console.error(
+        "aipt-external-clients: private key could not be used",
+        error instanceof Error ? error.message : error,
+      );
+      return jsonResponse({ error: "External data is not configured correctly." }, 503);
+    }
+
+    let apiResponse: Response;
+    try {
+      apiResponse = await fetch(apiUrl, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-API-KEY": apiKey,
+          "X-TIMESTAMP": timestamp,
+          "X-NONCE": nonce,
+          "X-SIGNATURE": signature,
+          // Skips the ngrok browser warning page when a tunnel is used for testing.
+          "ngrok-skip-browser-warning": "true",
+        },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+    } catch (error) {
+      console.error(
+        "aipt-external-clients: Laravel API unreachable",
+        error instanceof Error ? error.message : error,
+      );
       return jsonResponse(
-        { error: "Invalid or expired user session" },
-        401,
+        { error: "The external data server could not be reached. Please try again later." },
+        502,
       );
     }
 
-    // Read server-side secrets.
-    const apiKey = Deno.env.get("AIPT_API_KEY");
-    const apiBaseUrl = Deno.env.get("AIPT_API_URL");
-    const privateKeyB64 = Deno.env.get("AIPT_PRIVATE_KEY_B64");
-
-    if (!apiKey || !apiBaseUrl || !privateKeyB64) {
-      throw new Error("AIPT API secrets are missing");
-    }
-
-    // Determine the source from the incoming request query string.
-    const incomingUrl = new URL(req.url);
-    const source = incomingUrl.searchParams.get("source") || "all";
-
-    // Build the Laravel API path. The signed path includes the query string
-    // only in the URL, not in the canonical signature (per the README spec).
-    const apiPath = "/api/external/data";
-    const apiUrlWithQuery = apiBaseUrl.replace(/\/api\/external\/clients\/?$/, '') + apiPath + `?source=${encodeURIComponent(source)}`;
-
-    // Generate timestamp and unique nonce.
-    const timestamp = Math.floor(Date.now() / 1000).toString();
-    const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
-    const nonce = toHex(nonceBytes);
-
-    // Sign the Laravel API request (signature covers the path without query string).
-    const signature = await createSignature(
-      privateKeyB64,
-      timestamp,
-      nonce,
-      apiPath,
-    );
-
-    const apiResponse = await fetch(apiUrlWithQuery, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "X-API-KEY": apiKey,
-        "X-TIMESTAMP": timestamp,
-        "X-NONCE": nonce,
-        "X-SIGNATURE": signature,
-      },
-    });
-
     const responseText = await apiResponse.text();
-
     let responseData: unknown;
-
     try {
       responseData = JSON.parse(responseText);
     } catch {
-      responseData = { message: responseText };
+      responseData = null;
     }
 
-    if (!apiResponse.ok) {
-      console.error("Laravel API returned status:", apiResponse.status);
-
+    if (!apiResponse.ok || responseData === null) {
+      const upstreamMessage =
+        responseData && typeof responseData === "object" && "message" in responseData
+          ? String((responseData as { message: unknown }).message)
+          : undefined;
+      console.error("aipt-external-clients: Laravel API error", {
+        status: apiResponse.status,
+        message: upstreamMessage,
+      });
       return jsonResponse(
         {
-          error: "Laravel API request failed",
+          error: "The external data server rejected the request.",
           upstream_status: apiResponse.status,
-          details: responseData,
+          upstream_message: upstreamMessage,
         },
         502,
       );
     }
 
-    return jsonResponse({
-      success: true,
-      message: "Successfully connected to AIPT Laravel API",
-      data: responseData,
-    });
+    return jsonResponse({ success: true, data: responseData });
   } catch (error) {
     console.error(
-      "AIPT external clients error:",
+      "aipt-external-clients: unexpected error",
       error instanceof Error ? error.message : "Unknown error",
     );
-
-    return jsonResponse(
-      {
-        success: false,
-        error: "Unable to retrieve AIPT data",
-      },
-      500,
-    );
+    return jsonResponse({ error: "Unable to load external data. Please try again." }, 500);
   }
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchSupabaseFunction } from '../../../src/lib/supabase/browser';
 
 /* ------------------------------------------------------------------ */
@@ -345,22 +345,32 @@ export default function ExternalDataPage() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const requestId = useRef(0);
 
   const columns = COLUMNS[source] ?? COLUMNS.all;
 
   const load = useCallback(async (src: string) => {
+    const currentRequestId = ++requestId.current;
     setLoading(true);
     setError('');
+    setRows([]);
     try {
       const response = await fetchSupabaseFunction(`aipt-external-clients?source=${encodeURIComponent(src)}`);
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(body.error || 'Unable to load data.');
+      if (!response.ok) {
+        const reason = body.upstream_message ? ` (${body.upstream_message})` : '';
+        throw Error((body.error || 'Unable to load data.') + reason);
+      }
       const list = body?.data?.data ?? body?.data ?? [];
-      setRows(Array.isArray(list) ? list : []);
+      if (currentRequestId === requestId.current) {
+        setRows(Array.isArray(list) ? list : []);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load data.');
+      if (currentRequestId === requestId.current) {
+        setError(cause instanceof Error ? cause.message : 'Unable to load data.');
+      }
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestId.current) setLoading(false);
     }
   }, []);
 

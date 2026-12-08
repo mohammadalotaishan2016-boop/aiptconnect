@@ -786,3 +786,27 @@ limit (~6 for HTTP/2) caused requests to queue/timeout/fail at `browser.ts:119`.
 - **Future**: Drop legacy `approval_status`, `account_status` columns from profiles once confirmed unused
 - **Future**: Run Supabase security and performance advisors
 - **Future**: Upgrade to distributed rate limiting (Upstash Redis) if abuse patterns emerge
+
+## T14a fix — External Data "not configured yet" (2026-12-08, branch: task/t14a-external-fix)
+**Root cause:** the deployed `aipt-external-clients` function differs from the repo, and its message
+"External data is not configured yet." means the `AIPT_*` secrets are missing on `davupzevvsngppcrynoj`.
+Also, `AIPT_API_URL` cannot be `127.0.0.1:8000`: Supabase runs in the cloud and cannot reach a local PC.
+
+**Done (code):**
+- `supabase/functions/aipt-external-clients/index.ts`: role check via `profiles` (administrator /
+  sub_administrator, status active; clients now get 403), `AIPT_API_URL` normalized (a trailing
+  `/api/external[/clients|/data]` is stripped), private key accepted as PEM or bare base64, 25 s upstream
+  timeout, friendly errors (401/403/503/502), Laravel reason passed back as `upstream_message`.
+- `frontend/app/admin/external-clients/page.tsx`: shows `upstream_message` next to the error.
+- Signing tested: signatures from the function's code verify with PHP `openssl_verify` (Laravel's method)
+  for PEM, bare base64, and escaped-`\n` keys.
+
+**Next (needs the user):**
+1. Start a tunnel to local Laravel (cloudflared or ngrok; neither is installed yet).
+2. Set secrets on `davupzevvsngppcrynoj`: `AIPT_API_URL` (tunnel URL), `AIPT_API_KEY`, `AIPT_PRIVATE_KEY_B64`.
+   The API key must belong to the `api_integrations` row whose public key matches the private key.
+3. Deploy the function (Supabase CLI + access token are not on this machine) after confirming the production deploy.
+4. Test: administrator 200, client 403, no login 401.
+
+**Decisions:** tunnel for testing (not the production Laravel yet). Role is read from `profiles`, as the rest of the app does.
+**Open question:** CLAUDE.md says `users.role`, but the app uses `profiles.role`. Confirm which name is canonical.
