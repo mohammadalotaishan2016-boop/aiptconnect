@@ -834,3 +834,15 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 `/data?source=countries` 200; `/data?source=trademark_clients` 200; Next route without login 401; page without login 307 to /login.
 **Not yet run:** logged-in administrator in the browser; Postman (by the user).
 **Not deployed.** The Supabase Edge Function is no longer used by this page (kept, unchanged).
+
+### L1a, part 2: External Data UI + Laravel SQL fixes (2026-12-08)
+- **Laravel** (`D:\AIPT`, branch `task/l1a-external-sql-fixes`, commit `644f35f47`): `ExternalDataController` fixed for 4
+  sources with SQLSTATE 42S22: litigation/patent clients (`li_countries.name` / `pt_countries.name`), categories
+  (`name as category_name`, no `deleted_at`), sec_tickets (join `categories` via `category_id`). SELECT only.
+- **Route:** Laravel 5xx messages (raw SQL, DB host/name) are no longer sent to the browser; they are logged server-side.
+- **Page** `/admin/external-clients`: MUI layout using theme colors only (no inline styles), source select,
+  debounced search, column sorting (number/date/text), MUI pagination 25/50/100, sticky header, chips,
+  skeleton rows, error with Retry, Excel + PDF via the existing `DataTransfer` (exports all filtered+sorted rows).
+- **Tests:** signed GET 200 for all 31 sources + `/clients`; route 401 and page 307 without login; tsc clean.
+- **Not yet run:** logged-in browser test and actual Excel/PDF download (user).
+- **Note:** `pt_clients` has `deleted_at` but the patent queries do not filter it (soft-deleted patent clients appear). Decision needed.

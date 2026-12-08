@@ -1,6 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert, Box, Button, Chip, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
+  TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography,
+} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import DataTransfer from '../../../src/components/DataTransfer';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -319,17 +327,64 @@ const COLUMNS: Record<string, { key: string; label: string }[]> = {
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Returns the first text-like field in a row for search purposes. */
-function searchableText(row: Record<string, unknown>): string {
-  const vals = Object.values(row).filter((v) => typeof v === 'string');
-  return vals.join(' ').toLowerCase();
+type Row = Record<string, unknown>;
+type SortState = { key: string; direction: 'asc' | 'desc' } | null;
+
+const PAGE_SIZES = [25, 50, 100];
+const LONG_TEXT_KEYS = new Set(['description', 'discription', 'detail', 'comment', 'body', 'message', 'data', 'billing_address', 'Requirements', 'resone']);
+
+/**
+ * The consolidated "all" source comes from /api/external/clients, which returns
+ * `departments: [{ department, id }]`. Flatten it into the `department` column so
+ * the table, search, sort and export all use the same value.
+ */
+function normalizeRow(row: Row): Row {
+  if (row.department == null && Array.isArray(row.departments)) {
+    const names = row.departments
+      .map((item) => (item && typeof item === 'object' && 'department' in item ? String((item as Row).department) : ''))
+      .filter(Boolean);
+    return { ...row, department: names.join(', ') };
+  }
+  return row;
 }
 
 function formatCell(value: unknown, key: string): string {
-  if (value === null || value === undefined) return '—';
-  if (key === 'is_duplicate') return value ? 'Yes' : '—';
+  if (value === null || value === undefined || value === '') return '—';
+  if (key === 'is_duplicate') return value ? 'Yes' : 'No';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+function searchableText(row: Row, columns: { key: string }[]): string {
+  return columns.map((c) => formatCell(row[c.key], c.key)).join(' ').toLowerCase();
+}
+
+const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
+
+/** Sorts numbers numerically, dates by time, text naturally; empty values always last. */
+function compareValues(a: unknown, b: unknown): number {
+  const emptyA = a === null || a === undefined || a === '';
+  const emptyB = b === null || b === undefined || b === '';
+  if (emptyA || emptyB) return emptyA === emptyB ? 0 : emptyA ? 1 : -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'boolean' || typeof b === 'boolean') return Number(Boolean(a)) - Number(Boolean(b));
+  const textA = String(a);
+  const textB = String(b);
+  if (DATE_LIKE.test(textA) && DATE_LIKE.test(textB)) {
+    const diff = Date.parse(textA.replace(' ', 'T')) - Date.parse(textB.replace(' ', 'T'));
+    if (!Number.isNaN(diff)) return diff;
+  }
+  return textA.localeCompare(textB, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
 }
 
 /* ------------------------------------------------------------------ */
@@ -338,15 +393,19 @@ function formatCell(value: unknown, key: string): string {
 
 export default function ExternalDataPage() {
   const [source, setSource] = useState('all');
-  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState>(null);
+  const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const requestId = useRef(0);
+  const debouncedQuery = useDebounced(query, 250);
 
   const columns = COLUMNS[source] ?? COLUMNS.all;
+  const dataColumns = useMemo(() => columns.filter((c) => c.key !== 'id'), [columns]);
+  const sourceLabel = SOURCES.find((s) => s.key === source)?.label ?? source;
 
   const load = useCallback(async (src: string) => {
     const currentRequestId = ++requestId.current;
@@ -359,13 +418,10 @@ export default function ExternalDataPage() {
         cache: 'no-store',
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const reason = body.upstream_message ? ` (${body.upstream_message})` : '';
-        throw Error((body.error || 'Unable to load data.') + reason);
-      }
+      if (!response.ok) throw Error(body.error || 'Unable to load data.');
       const list = body?.data?.data ?? body?.data ?? [];
       if (currentRequestId === requestId.current) {
-        setRows(Array.isArray(list) ? list : []);
+        setRows(Array.isArray(list) ? list.map(normalizeRow) : []);
       }
     } catch (cause) {
       if (currentRequestId === requestId.current) {
@@ -377,148 +433,219 @@ export default function ExternalDataPage() {
   }, []);
 
   useEffect(() => {
-    setPage(1);
+    setPage(0);
     setQuery('');
+    setSort(null);
     void load(source);
   }, [source, load]);
 
-  const visible = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter((r) => searchableText(r).includes(term));
-  }, [rows, query]);
-
-  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageItems = visible.slice((safePage - 1) * pageSize, safePage * pageSize);
-
   useEffect(() => {
-    setPage(1);
-  }, [query, pageSize]);
+    setPage(0);
+  }, [debouncedQuery, pageSize, sort]);
 
-  const sourceLabel = SOURCES.find((s) => s.key === source)?.label ?? source;
+  /** Search + sort applied to ALL rows (export uses the same list). */
+  const visible = useMemo(() => {
+    const term = debouncedQuery.trim().toLowerCase();
+    const filtered = term ? rows.filter((r) => searchableText(r, dataColumns).includes(term)) : rows;
+    if (!sort) return filtered;
+    const factor = sort.direction === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => factor * compareValues(a[sort.key], b[sort.key]));
+  }, [rows, debouncedQuery, sort, dataColumns]);
+
+  const maxPage = Math.max(0, Math.ceil(visible.length / pageSize) - 1);
+  const safePage = Math.min(page, maxPage);
+  const pageItems = visible.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
+  const toggleSort = (key: string) => {
+    setSort((current) => {
+      if (!current || current.key !== key) return { key, direction: 'asc' };
+      if (current.direction === 'asc') return { key, direction: 'desc' };
+      return null;
+    });
+  };
+
+  // Export columns use the visible labels as keys so Excel/PDF headers are readable.
+  const exportColumns = useMemo(
+    () => [{ key: 'No.', label: 'No.' }, ...dataColumns.map((c) => ({ key: c.label, label: c.label }))],
+    [dataColumns],
+  );
+  const exportRows = useCallback(async () => visible.map((row, index) => {
+    const out: Row = { 'No.': index + 1 };
+    dataColumns.forEach((c) => { out[c.label] = formatCell(row[c.key], c.key); });
+    return out;
+  }), [visible, dataColumns]);
+
+  const renderCell = (row: Row, key: string) => {
+    const value = row[key];
+    if (key === 'is_duplicate') {
+      return value ? <Chip label="Duplicate" size="small" color="primary" /> : <Typography component="span" variant="body2">—</Typography>;
+    }
+    if (key === 'department' && value) {
+      return (
+        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {String(value).split(', ').map((name) => (
+            <Chip key={name} label={name} size="small" color="primary" variant="outlined" />
+          ))}
+        </Stack>
+      );
+    }
+    const text = formatCell(value, key);
+    if (LONG_TEXT_KEYS.has(key)) {
+      return (
+        <Typography component="span" variant="body2" title={text} sx={{ display: 'block', maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {text}
+        </Typography>
+      );
+    }
+    return text;
+  };
 
   return (
-    <div style={{ padding: '24px 32px', fontFamily: 'Times New Roman, serif' }}>
+    <Box sx={{ p: { xs: 2, md: 4 } }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <h1 style={{ margin: 0, fontSize: '1.6rem', color: '#000' }}>External Data</h1>
-        <button
-          type="button"
-          onClick={() => void load(source)}
-          disabled={loading}
-          style={{ padding: '8px 20px', background: '#17a2b8', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontFamily: 'Times New Roman, serif', fontSize: '0.9rem' }}
-        >
-          {loading ? 'Loading…' : 'Refresh'}
-        </button>
-      </div>
-
-      {error && (
-        <div style={{ padding: '12px 16px', background: '#fce4ec', color: '#b71c1c', borderRadius: 6, marginBottom: 16 }}>
-          {error}
-        </div>
-      )}
-
-      {/* Toolbar: dropdown + search */}
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
-        <select
-          value={source}
-          onChange={(e) => setSource(e.target.value)}
-          style={{ padding: '8px 12px', border: '2px solid #17a2b8', borderRadius: 6, fontFamily: 'Times New Roman, serif', fontSize: '0.95rem', fontWeight: 600, minWidth: 240, background: '#f0fbfc' }}
-        >
-          {SOURCES.map((s) => (
-            <option key={s.key} value={s.key}>{s.label}</option>
-          ))}
-        </select>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={`Search ${sourceLabel}…`}
-          style={{ padding: '8px 12px', border: '1px solid #ccc', borderRadius: 6, fontFamily: 'Times New Roman, serif', fontSize: '0.9rem', minWidth: 220 }}
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}>
+        <Box>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>External Data</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Read-only records from the AIP&amp;T Laravel system.
+          </Typography>
+        </Box>
+        <Chip
+          color="primary"
+          label={loading ? 'Loading…' : `${visible.length.toLocaleString()} record${visible.length === 1 ? '' : 's'}`}
         />
-        <span style={{ marginLeft: 'auto', fontSize: '0.85rem', color: '#555' }}>
-          {visible.length} record{visible.length !== 1 ? 's' : ''}
-        </span>
-      </div>
+      </Stack>
 
-      {/* Table */}
-      {loading && !rows.length ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} style={{ height: 40, background: '#f0f0f0', borderRadius: 4, animation: 'pulse 1.5s infinite' }} />
-          ))}
-          <style>{`@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }`}</style>
-        </div>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '2px solid #17a2b8', textAlign: 'left' }}>
-                <th style={{ padding: '10px 12px', fontWeight: 700, color: '#000' }}>#</th>
-                {columns.filter((c) => c.key !== 'id').map((col) => (
-                  <th key={col.key} style={{ padding: '10px 12px', fontWeight: 700, color: '#000' }}>
-                    {col.label}
-                  </th>
+      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+        {/* Toolbar */}
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={2}
+          sx={{ p: 2, alignItems: { xs: 'stretch', md: 'center' }, borderBottom: 1, borderColor: 'divider' }}
+        >
+          <TextField
+            select
+            size="small"
+            label="Data source"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            sx={{ minWidth: { md: 260 } }}
+          >
+            {SOURCES.map((s) => (
+              <MenuItem key={s.key} value={s.key}>{s.label}</MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            size="small"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${sourceLabel}…`}
+            sx={{ flex: 1, minWidth: { md: 240 } }}
+            slotProps={{
+              input: {
+                startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                endAdornment: query ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" aria-label="Clear search" onClick={() => setQuery('')}><ClearIcon fontSize="small" /></IconButton>
+                  </InputAdornment>
+                ) : null,
+              },
+            }}
+          />
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => void load(source)} disabled={loading}>
+              Refresh
+            </Button>
+            <DataTransfer
+              title={`External Data - ${sourceLabel}`}
+              columns={exportColumns}
+              getRows={exportRows}
+              disabled={loading || visible.length === 0}
+            />
+          </Stack>
+        </Stack>
+
+        {error && (
+          <Alert
+            severity="error"
+            sx={{ m: 2 }}
+            action={<Button color="inherit" size="small" onClick={() => void load(source)}>Retry</Button>}
+          >
+            {error}
+          </Alert>
+        )}
+
+        {/* Table */}
+        <TableContainer sx={{ maxHeight: { xs: 'none', md: 'calc(100vh - 340px)' }, minHeight: 240 }}>
+          <Table stickyHeader size="small" aria-label={`${sourceLabel} table`}>
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 700, width: 64 }}>No.</TableCell>
+                {dataColumns.map((col) => (
+                  <TableCell
+                    key={col.key}
+                    sortDirection={sort?.key === col.key ? sort.direction : false}
+                    sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}
+                  >
+                    <TableSortLabel
+                      active={sort?.key === col.key}
+                      direction={sort?.key === col.key ? sort.direction : 'asc'}
+                      onClick={() => toggleSort(col.key)}
+                    >
+                      {col.label}
+                    </TableSortLabel>
+                  </TableCell>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {pageItems.length === 0 && (
-                <tr>
-                  <td colSpan={columns.length} style={{ padding: 24, textAlign: 'center', color: '#888' }}>
-                    {rows.length ? 'No records match your search.' : `No ${sourceLabel.toLowerCase()} found.`}
-                  </td>
-                </tr>
-              )}
-              {pageItems.map((row, idx) => (
-                <tr key={`${source}-${row.id ?? idx}`} style={{ borderBottom: '1px solid #e0e0e0' }}>
-                  <td style={{ padding: '10px 12px', color: '#888' }}>{(safePage - 1) * pageSize + idx + 1}</td>
-                  {columns.filter((c) => c.key !== 'id').map((col) => (
-                    <td key={col.key} style={{ padding: '10px 12px' }}>
-                      {col.key === 'is_duplicate' && row[col.key] ? (
-                        <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 12, background: '#fff3e0', color: '#e65100', fontSize: '0.8rem', fontWeight: 600 }}>
-                          Duplicate
-                        </span>
-                      ) : col.key === 'department' ? (
-                        <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 12, background: '#e0f7fa', color: '#00695c', fontSize: '0.8rem', fontWeight: 500 }}>
-                          {col.key === 'department' && !row.department && Array.isArray(row.departments)
-                            ? row.departments.map((item) => item && typeof item === 'object' && 'department' in item ? String(item.department) : '').filter(Boolean).join(', ')
-                            : formatCell(row[col.key], col.key)}
-                        </span>
-                      ) : (
-                        formatCell(row[col.key], col.key)
-                      )}
-                    </td>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {loading && Array.from({ length: 8 }).map((_, i) => (
+                <TableRow key={`skeleton-${i}`}>
+                  {[{ key: 'no' }, ...dataColumns].map((col) => (
+                    <TableCell key={col.key}><Skeleton variant="text" /></TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, fontSize: '0.85rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Rows per page:</span>
-            <select
-              value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
-              style={{ padding: '4px 8px', border: '1px solid #ccc', borderRadius: 4, fontFamily: 'Times New Roman, serif' }}
-            >
-              {[25, 50, 100].map((n) => (
-                <option key={n} value={n}>{n}</option>
+              {!loading && pageItems.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={dataColumns.length + 1} sx={{ py: 6, textAlign: 'center' }}>
+                    <Typography variant="body2">
+                      {error
+                        ? 'No data to show.'
+                        : rows.length
+                          ? 'No records match your search.'
+                          : `No ${sourceLabel.toLowerCase()} found.`}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              )}
+
+              {!loading && pageItems.map((row, idx) => (
+                <TableRow hover key={`${source}-${String(row.id ?? '')}-${safePage * pageSize + idx}`} sx={{ '&:nth-of-type(even)': { bgcolor: 'action.hover' } }}>
+                  <TableCell>{safePage * pageSize + idx + 1}</TableCell>
+                  {dataColumns.map((col) => (
+                    <TableCell key={col.key} sx={{ verticalAlign: 'top' }}>
+                      {renderCell(row, col.key)}
+                    </TableCell>
+                  ))}
+                </TableRow>
               ))}
-            </select>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} style={{ padding: '4px 12px', border: '1px solid #ccc', borderRadius: 4, cursor: 'pointer', background: '#fff', fontFamily: 'Times New Roman, serif' }}>Prev</button>
-            <span>Page {safePage} of {totalPages}</span>
-            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} style={{ padding: '4px 12px', border: '1px solid #ccc', borderRadius: 4, cursor: 'pointer', background: '#fff', fontFamily: 'Times New Roman, serif' }}>Next</button>
-          </div>
-        </div>
-      )}
-    </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
+
+        <TablePagination
+          component="div"
+          count={visible.length}
+          page={safePage}
+          onPageChange={(_, next) => setPage(next)}
+          rowsPerPage={pageSize}
+          onRowsPerPageChange={(e) => setPageSize(Number(e.target.value))}
+          rowsPerPageOptions={PAGE_SIZES}
+          sx={{ borderTop: 1, borderColor: 'divider' }}
+        />
+      </Paper>
+    </Box>
   );
 }

@@ -67,6 +67,11 @@ export async function GET(request: NextRequest) {
       const message = body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
         ? body.message
         : 'Laravel returned an error.';
+      if (upstream.status >= 500) {
+        // Laravel 5xx messages can contain raw SQL, host and database names. Log server-side only.
+        console.error(`external-clients: Laravel ${upstream.status} for source=${source}:`, message);
+        return jsonError('This data section could not be loaded from Laravel. Please try again later.', 502);
+      }
       return jsonError(message, upstream.status);
     }
     if (!body || typeof body !== 'object' || !('data' in body)) {
