@@ -1,6 +1,6 @@
 import { createHash, createSign, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerClient } from '../../../../src/lib/supabase/server';
+import { requireRole } from '../../../../src/lib/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,18 +10,8 @@ function jsonError(error: string, status: number) {
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return jsonError('Authentication is required.', 401);
-
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-    if (!profile || profile.role !== 'administrator' || profile.status !== 'active') {
-      return jsonError('Administrator access is required.', 403);
-    }
+    // Shared server guard: active administrator only (throws 401/403).
+    await requireRole(['administrator']);
 
     const apiBase = process.env.LARAVEL_API_URL?.trim().replace(/\/+$/, '');
     const configuredPath = process.env.LARAVEL_API_PATH?.trim();
@@ -85,7 +75,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : 'The local Laravel request failed.';
-    return jsonError(message, 500);
+    // Auth errors from requireRole carry a safe message and a 401/403 status.
+    const status = (cause as { status?: number })?.status;
+    if (status === 401 || status === 403) {
+      return jsonError((cause as Error).message, status);
+    }
+    // Never return raw internal error text (e.g. key parsing details) to the browser.
+    console.error('external-clients route error:', cause instanceof Error ? cause.message : cause);
+    return jsonError('Unable to load external data. Please try again.', 500);
   }
 }
