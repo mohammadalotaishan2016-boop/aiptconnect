@@ -318,3 +318,71 @@ LOCAL DEVELOPMENT ONLY. PRESERVE ALL EXISTING CODE AND PRODUCTION.
 - `pt_clients` has `deleted_at`, but the patent queries do not filter it, so soft-deleted patent clients still appear. Add the filter?
 - Should the sidebar hide `/admin/*` links from sub_administrator?
 - The `aipt-external-clients` Edge Function is no longer used by this page. Keep it or remove it later?
+
+
+Gumana ito: nag-load ang pekeng 2048-bit key mula sa .env.production. Ise-commit ko na at isusulat sa PROGRESS.
+
+Bash Record L1b in PROGRESS and commit
+IN
+cd /d/aiptconnect && cat >> docs/PROGRESS.md <<'EOF'
+
+## L1b: production prep for External Data (2026-12-08, branch: task/l1b-production-external)
+**Decisions (user):**
+- Blank `allowed_ips` on the production Laravel integration. Protection comes from the API key, the RSA signature, the 120s timestamp and the nonce.
+- Plan approved.
+**Done:**
+- `route.ts`: accepts `https://` for any host, or `http://` on 127.0.0.1/localhost only. Error text is generic; details are logged server-side.
+- `amplify.yml`: writes `LARAVEL_API_URL/PATH/KEY/PRIVATE_KEY` to `.env.production` only if set (server-only, never NEXT_PUBLIC).
+**Tests:**
+- YAML parses.
+- tsc clean.
+- Route returns 401 and the page 307 without login.
+- Simulated the amplify.yml write with a FAKE RSA key, loaded through `@next/env`, and the key parsed.
+**User actions (not done by Claude):**
+1. Amplify Console, on a preview branch first, set:
+   - `LARAVEL_API_URL` = the https URL of aipterp.com
+   - `LARAVEL_API_PATH` = `/api/external/clients`
+   - `LARAVEL_API_KEY`
+   - `LARAVEL_API_PRIVATE_KEY` (one line with `\n`)
+2. On production Laravel, deploy `ExternalDataController` (commits `644f35f47` and `6c3d96e4c`) and leave the integration's `allowed_ips` blank.
+3. Test the preview, then merge to main. Remove the `aipt-external-clients` Edge Function only after production works.
+EOF
+git add frontend/app/api/admin/external-clients/route.ts amplify.yml docs/PROGRESS.md && git commit -q -m "L1b: allow https Laravel URL in production; pass LARAVEL_API_* to SSR via amplify.yml
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git log --oneline -1 && git show --stat HEAD | tail -4
+
+OUT
+warning: in the working copy of 'docs/PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/app/api/admin/external-clients/route.ts', LF will be replaced by CRLF the next time Git touches it
+150a335 L1b: allow https Laravel URL in production; pass LARAVEL_API_* to SSR via amplify.yml
+ amplify.yml                                      |  5 +++++
+ docs/PROGRESS.md                                 | 21 +++++++++++++++++++++
+ frontend/app/api/admin/external-clients/route.ts | 14 ++++++++++----
+ 3 files changed, 36 insertions(+), 4 deletions(-)
+Handa na ang code para sa production ng External Data, pero hindi pa ito gagana sa live hangga't hindi naitatakda ang mga Amplify value at ang Laravel sa ibaba. Commit 150a335 sa branch na task/l1b-production-external. Hindi ko ito pinush, at walang na-deploy.
+
+Mga binago
+
+route.ts:
+Tumatanggap na ito ng https:// na Laravel URL para sa production. Ang http:// ay pinapayagan pa rin para sa 127.0.0.1 at localhost, para sa local.
+Pangkalahatan na ang mga mensahe ng error sa browser, at sa server log napupunta ang detalye.
+Mananatiling GET lang at administrator lang.
+amplify.yml: isinusulat na ang apat na LARAVEL_API_* sa .env.production kapag may laman ang mga ito. Server-only ang mga ito, hindi NEXT_PUBLIC. Kung wala pang value, hindi masisira ang build; ang lalabas lang sa page ay "External data is not configured yet."
+Mga test na pinatakbo
+
+Valid ang YAML ng amplify.yml, at walang error sa type check.
+Kapag walang login, 401 ang route at 307 papuntang /login ang page.
+Sinubukan ko ang pagsulat ng amplify.yml gamit ang pekeng RSA key. Nabasa ito ng Next.js at tama ang pagka-load ng key.
+Hindi pa nasusubukan: ang tawag sa totoong aipterp.com. Kailangan muna ang mga hakbang sa ibaba.
+Mga kailangan mong gawin (wala akong access, at hindi ko ito dapat galawin)
+
+Amplify Console, sa isang preview branch muna, hindi sa main. Itakda ang:
+LARAVEL_API_URL: ang https:// URL ng aipterp.com
+LARAVEL_API_PATH: /api/external/clients
+LARAVEL_API_KEY
+LARAVEL_API_PRIVATE_KEY: isang linya na may \n, kapareho ng nasa .env.local
+Production Laravel:
+I-deploy ang mga pagbabago sa ExternalDataController (commits 644f35f47 at 6c3d96e4c).
+Iwanang blangko ang allowed_ips ng integration, ayon sa desisyon mo.
+Subukan ang preview, saka i-merge sa main. Tanggalin lang ang Edge Function na aipt-external-clients kapag gumagana na ito sa production.
+Na-record na sa PROGRESS.md ang mga desisyon at ang mga hakbang na ito.

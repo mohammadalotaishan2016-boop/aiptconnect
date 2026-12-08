@@ -1,6 +1,0 @@
-Emp No.,AC-No.,No.,Name,Auto-Assign,Date,Timetable,On duty,Off duty,Clock In,Clock Out,Normal,Real time,Late,Early,Absent,OT Time,Work Time,Exception,Must C/In,Must C/Out,Department,NDays,WeekEnd,Holiday,ATT_Time,NDays_OT,WeekEnd_OT,Holiday_OT
-EMP20250001,001,1,HR Manager,1,2024-01-24,Regular,09:00,17:00,09:00,17:00,8:00,8:00,00:00,00:00,,0:00,8.0,,09:00,17:00,IT Department,1,0,0,8:00,0,0,0
-EMP20250002,002,2,System Admin,1,2024-01-24,Regular,09:00,17:00,09:15,17:00,8:00,7:45,00:15,00:00,,0:00,7.75,,09:00,17:00,HR Department,1,0,0,7:45,0,0,0
-EMP20250003,003,3,Employee,1,2024-01-24,Regular,09:00,17:00,09:00,19:00,8:00,10:00,00:00,00:00,,2:00,10.0,,09:00,17:00,Sales Department,1,0,0,10:00,2,0,0
-EMP20250005,004,4,Jane Smith,1,2024-01-24,Regular,09:00,17:00,,,,,,,Yes,0:00,0.0,,09:00,17:00,Marketing Department,1,0,0,0:00,0,0,0
-EMP20250006,005,5,Mike Johnson,1,2024-01-24,Regular,09:00,17:00,08:55,17:05,8:00,8:10,00:00,00:00,,0:10,8.17,,09:00,17:00,Finance Department,1,0,0,8:10,0,0,0
