@@ -997,3 +997,13 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
     client translations (shell, dashboard, support chat, auto-translator). A saved `fil` preference falls back to English.
   - Shared `isDashboardLanguage()` replaces the 2 copied language-list checks.
   - Not changed: Edge Function `google-translate` still accepts `fil` (backend, unused now; no deploy needed).
+- **Translation error (2026-12-09):** "Google translation is not configured on the server." comes from the
+  `google-translate` Edge Function: secret `GOOGLE_TRANSLATE_API_KEY` is not set on the Supabase project
+  (also not in local `.env.local`). Arabic/Chinese page translation cannot work until it is set.
+  - Frontend: `ClientAutoTranslator` now logs this handled failure with `console.warn` (page already shows the friendly
+    "could not be translated" message with Retry), so the Next.js dev error overlay no longer pops up.
+  - **User action:** set the secret on the target project (Dashboard > Edge Functions > Secrets, or
+    `supabase secrets set GOOGLE_TRANSLATE_API_KEY=... --project-ref davupzevvsngppcrynoj`). Never commit the key.
+  - **Open:** the function checks `profiles.approval_status` / `profiles.account_status`, but the app now reads `profiles.status`
+    (CLAUDE.md). If those old columns are not kept in sync, clients will get 403 after the key is set. Decide: update the function
+    to `status = 'active'` (needs a deploy) or keep the old columns.

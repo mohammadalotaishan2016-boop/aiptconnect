@@ -188,7 +188,8 @@ export default function ClientAutoTranslator({ rootRef, language }: { rootRef: R
         void scan().catch(cause => {
           if (!active || generation.current !== activeGeneration) return;
           stoppedOnError = true;
-          console.error('Client page translation failed:', cause);
+          // Handled: the page shows a friendly warning with a Retry button. Warn (not error) so the dev overlay stays quiet.
+          console.warn('Client page translation unavailable:', cause instanceof Error ? cause.message : cause);
           setFailed(true);
         });
       }, 100);
