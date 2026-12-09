@@ -968,3 +968,8 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - Checked with Playwright (Edge) at 1440/768/390: no horizontal scroll, no errors. verify-otp and change-password redirect
     without a pending reset (expected), so they were checked through the shared CSS only.
   - Claude in Chrome was not connected, so the 8 client pages are still not visually checked.
+- **T116b/T116a update (user choices 2026-12-09):**
+  - Sign-in pages: full lavender `#8466E7` background (user chose this over the light background), white card, white © line.
+  - Dashboard: footer moved out of the content area, full width under the rail, text `AIP&T All rights reserved` |
+    `Technical Support Services` with dividers (4 languages). Dashboard home sits in a rounded light panel with a lavender edge.
+  - Login/register re-checked at 1440/768/390 (no horizontal scroll). Dashboard footer/panel not visually checked (needs a client login).

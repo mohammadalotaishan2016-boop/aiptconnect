@@ -16,10 +16,10 @@ const ClientIdentity = createContext({ name: 'Client', email: '' });
 export const useClientIdentity = () => useContext(ClientIdentity);
 type ClientShellText = { welcome: string; back: string; controls: string; checking: string; denied: string; rights: string; service: string; customerService: string; logout: string; update: string; password: string };
 const shellTranslations: Record<DashboardLanguage, ClientShellText> = {
-  en: { welcome: 'Welcome,', back: 'Back to dashboard', controls: 'Dashboard controls', checking: 'Checking client access...', denied: 'Client access is required.', rights: '© AIP&T. All rights reserved.', service: 'Technical Support Services', customerService: 'Customer Service', logout: 'Logout', update: 'Update client information', password: 'Update password' },
-  ar: { welcome: 'مرحباً،', back: 'العودة إلى لوحة التحكم', controls: 'عناصر التحكم في لوحة المعلومات', checking: 'جارٍ التحقق من وصول العميل...', denied: 'يلزم الوصول كعميل.', rights: '© AIP&T. جميع الحقوق محفوظة.', service: 'خدمات الدعم الفني', customerService: 'خدمة العملاء', logout: 'تسجيل الخروج', update: 'تحديث معلومات العميل', password: 'تحديث كلمة المرور' },
-  fil: { welcome: 'Maligayang pagdating,', back: 'Bumalik sa dashboard', controls: 'Mga kontrol ng dashboard', checking: 'Sinusuri ang access ng kliyente...', denied: 'Kinakailangan ang access ng kliyente.', rights: '© AIP&T. Nakalaan ang lahat ng karapatan.', service: 'Mga Serbisyo ng Teknikal na Suporta', customerService: 'Serbisyo sa Customer', logout: 'Mag-log out', update: 'I-update ang impormasyon ng kliyente', password: 'I-update ang password' },
-  zh: { welcome: '欢迎，', back: '返回仪表板', controls: '仪表板控制', checking: '正在检查客户访问权限...', denied: '需要客户访问权限。', rights: '© AIP&T. 保留所有权利。', service: '技术支持服务', customerService: '客户服务', logout: '退出登录', update: '更新客户信息', password: '更新密码' },
+  en: { welcome: 'Welcome,', back: 'Back to dashboard', controls: 'Dashboard controls', checking: 'Checking client access...', denied: 'Client access is required.', rights: 'AIP&T All rights reserved', service: 'Technical Support Services', customerService: 'Customer Service', logout: 'Logout', update: 'Update client information', password: 'Update password' },
+  ar: { welcome: 'مرحباً،', back: 'العودة إلى لوحة التحكم', controls: 'عناصر التحكم في لوحة المعلومات', checking: 'جارٍ التحقق من وصول العميل...', denied: 'يلزم الوصول كعميل.', rights: 'AIP&T جميع الحقوق محفوظة', service: 'خدمات الدعم الفني', customerService: 'خدمة العملاء', logout: 'تسجيل الخروج', update: 'تحديث معلومات العميل', password: 'تحديث كلمة المرور' },
+  fil: { welcome: 'Maligayang pagdating,', back: 'Bumalik sa dashboard', controls: 'Mga kontrol ng dashboard', checking: 'Sinusuri ang access ng kliyente...', denied: 'Kinakailangan ang access ng kliyente.', rights: 'AIP&T Nakalaan ang lahat ng karapatan', service: 'Mga Serbisyo ng Teknikal na Suporta', customerService: 'Serbisyo sa Customer', logout: 'Mag-log out', update: 'I-update ang impormasyon ng kliyente', password: 'I-update ang password' },
+  zh: { welcome: '欢迎，', back: '返回仪表板', controls: '仪表板控制', checking: '正在检查客户访问权限...', denied: '需要客户访问权限。', rights: 'AIP&T 保留所有权利', service: '技术支持服务', customerService: '客户服务', logout: '退出登录', update: '更新客户信息', password: '更新密码' },
 };
 const readableDashboardRoutes: Record<string, string> = {
   '/client-dashboard/schedule-of-fees': 'schedule-of-fees',
@@ -182,12 +182,12 @@ export default function ClientShell({ children }: { children: React.ReactNode })
           {accessState === 'denied' && <section className="client-access-state client-error">{shellText.denied}</section>}
           {accessState === 'allowed' && (!readableDashboardRoutes[pathname] || (cardRouteGate.pathname === pathname && cardRouteGate.state === 'allowed')) && children}
           {accessState === 'allowed' && readableDashboardRoutes[pathname] && (cardRouteGate.pathname !== pathname || cardRouteGate.state === 'checking') && <section className="client-access-state">Checking dashboard card availability...</section>}
-          <footer className="client-home-footer">
-            <span>{shellText.rights}</span>
-            <span>{shellText.service}</span>
-          </footer>
         </main>
       </div>
+      <footer className="client-home-footer">
+        <span>{shellText.rights}</span>
+        <span>{shellText.service}</span>
+      </footer>
     </div>
   </ClientIdentity.Provider>;
 }

@@ -1,7 +1,7 @@
 /* Sign-in pages (T116b): login, register, forgot password, OTP, invite, change password, waiting.
-   Markup: src/components/AuthCard.tsx. Tokens: client-theme.css (.auth-centered). Template: frontend/UI/login_redesign.png. */
-.auth-page.auth-centered{display:flex;min-height:100dvh;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:40px 16px;background:var(--client-page-bg);color:var(--client-text);font-family:var(--client-font)}
-.auth-centered .auth-centered-card{box-sizing:border-box;display:flex;width:100%;max-width:480px;flex-direction:column;align-items:center;padding:44px 40px 32px;border:1px solid var(--client-primary-border);border-radius:16px;background:var(--client-surface);box-shadow:0 12px 40px var(--client-shadow)}
+   Markup: src/components/AuthCard.tsx. Tokens: client-theme.css (.auth-centered). Template: frontend/UI/login_redesign.png, on the full lavender background of dashboard_purple.png (user choice). */
+.auth-page.auth-centered{display:flex;min-height:100dvh;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:40px 16px;background:var(--client-primary);color:var(--client-text);font-family:var(--client-font)}
+.auth-centered .auth-centered-card{box-sizing:border-box;display:flex;width:100%;max-width:480px;flex-direction:column;align-items:center;padding:44px 40px 32px;border:1px solid rgba(255,255,255,.7);border-radius:16px;background:var(--client-surface);box-shadow:0 18px 48px rgba(40,20,110,.28)}
 .auth-centered.register-page .auth-centered-card{max-width:640px}
 .auth-centered .auth-centered-logo{display:block;width:220px;max-width:100%;height:auto}
 .auth-centered :is(.login-form,.otp-form){width:100%;margin:28px 0 0}
@@ -38,7 +38,7 @@
 .auth-centered .otp-boxes{gap:10px;margin-bottom:24px}
 .auth-centered .otp-boxes input{border:1px solid var(--client-primary-border);border-radius:8px;color:var(--client-text);font:700 22px var(--client-font)}
 .auth-centered .otp-boxes input:focus{border-color:var(--client-primary);background:var(--client-primary-soft);box-shadow:0 0 0 3px var(--client-primary-focus)}
-.auth-centered .auth-centered-footer{color:var(--client-text);font-size:13px;opacity:.7}
+.auth-centered .auth-centered-footer{color:var(--client-on-primary);font-size:13px;opacity:.9}
 @media(max-width:520px){.auth-page.auth-centered{justify-content:flex-start;gap:20px;padding:24px 16px}.auth-centered .auth-centered-card{padding:32px 20px 24px;border-radius:12px}.auth-centered .auth-centered-logo{width:180px}.auth-centered :is(.login-form,.otp-form) h1{font-size:24px}.auth-centered .otp-boxes{gap:6px}}
 .auth-centered.register-page .field{margin:0;padding:8px 12px}
 .auth-centered.register-page .phone-field{padding:0}
