@@ -649,15 +649,16 @@ export default function SpreadsheetPage() {
             const savedNewVersion = revision > revisionRef.current;
             revisionRef.current = revision;
             lastSavedRef.current = pending.serialized;
-            // Materialize fees in background after workbook revision change (one sheet per request to stay within edge compute limits)
-            if (savedNewVersion) {
+            // Materialize fees in background (one sheet per request to stay within edge compute limits) after a new
+            // revision, and on every manual "Update Database" so catalog or parser changes reach the fee data.
+            if (savedNewVersion || pending.manual) {
               const sheetCount = pending.workbook?.sheets?.length ?? 0;
               void refreshQuotationFees(Array.from({ length: sheetCount }, (_, index) => index));
             }
             if (JSON.stringify(workbookRef.current) === pending.serialized) {
               setSaveStatus('saved');
               setSaveError('');
-              if (pending.manual) setSaveNotification(savedNewVersion ? 'Workbook updated in the database.' : 'The database is already up to date.');
+              if (pending.manual) setSaveNotification(savedNewVersion ? 'Workbook updated in the database.' : 'The database is already up to date. Quotation fees are being refreshed.');
               else if (savedNewVersion) setSaveNotification('Workbook saved to Supabase.');
             }
           }
@@ -900,7 +901,9 @@ export default function SpreadsheetPage() {
   const updateDatabase = () => {
     if (saveStatus === 'saving' || savingRef.current) return;
     if (JSON.stringify(workbook) === lastSavedRef.current) {
-      setSaveNotification('The database is already up to date.');
+      // Nothing to save, but still rebuild quotation fees so catalog or parser changes reach the fee data.
+      setSaveNotification('The database is already up to date. Quotation fees are being refreshed.');
+      void refreshQuotationFees(workbook.sheets.map((_, index) => index));
       return;
     }
     saveImmediatelyRef.current = true;

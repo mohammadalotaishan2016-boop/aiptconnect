@@ -1144,3 +1144,18 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   pooler (stale?) and the Supabase CLI is not logged in, so migrations cannot be applied from here.
 - **Next (user):** open the spreadsheet and press "Update Database" to rebuild fees, so these two procedures get prices
   and become selectable in the quotation Procedure list.
+
+## T15f — "Update Database" always refreshes quotation fees (branch `task/t15f-force-fee-refresh`, 2026-12-09)
+- **Problem:** fees were rebuilt only when a save created a new workbook revision. Pressing "Update Database" with no cell
+  changes showed "already up to date" and skipped the rebuild, so the T15e rename and the T15c parser deploy never reached
+  `materialized_fees` (production still at revision 63, written 11:34 UTC).
+- **Changed:** `frontend/app/spreadsheet/page.tsx`:
+  - A manual "Update Database" now rebuilds fees for every sheet, also when nothing changed (early-return path and
+    same-revision save path). Autosave still rebuilds only on a new revision.
+  - Message: "The database is already up to date. Quotation fees are being refreshed." Failures use the existing
+    "Retry fee refresh" banner.
+  - The per-sheet materialize upserts on the same revision, so missing rows are added. Rows no longer produced by the
+    parser are not removed until the next new revision.
+- **Tests:** `tsc` clean, `npm run build` passed.
+- **Also from this session:** the T15c `quotations` deploy was done by the user (not verifiable from here: CLI not logged in).
+- **Next:** press "Update Database" on localhost; verify Recordal of Assignment / Change of Name or Address fee rows.
