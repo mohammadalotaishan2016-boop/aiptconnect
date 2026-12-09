@@ -1190,3 +1190,14 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Next (user):** deploy `quotations` (`supabase functions deploy quotations --project-ref davupzevvsngppcrynoj`), then
   press "Update Database" so Copyright workbook fees match the catalog procedure. Until the workbook prices it, the
   procedure shows greyed out ("No fee for this country").
+
+## T15h — Procedure list: priced procedures first (branch `task/t15h-priced-procedures-first`, 2026-12-09)
+- **Request (user):** after Services / Project and Country, show the /procedure database procedures accurately.
+- **Decisions (user):** keep listing every catalog procedure for the service, but put the selectable (priced) ones on top
+  and the greyed-out "No fee for this country" ones below. Type of class stays as is (class types the workbook prices for
+  the chosen country, shown after a priced procedure is ticked).
+- **Facts found:** `procedures` has no country column; country links exist only through workbook fees and (sparse)
+  `requirements` rows (e.g. Philippines 0, Saudi Arabia 3). Class rates are per country + class type, not per procedure.
+- **Changed:** `frontend/app/quotations/page.tsx`: new `procedureOptions` (= `availableProcedures` then the unpriced
+  catalog rows); the client Procedure dropdown renders it. Selection, cart and validation logic unchanged.
+- **Tests:** `tsc` clean. `npm run build` not run (avoids clashing with the running dev server).
