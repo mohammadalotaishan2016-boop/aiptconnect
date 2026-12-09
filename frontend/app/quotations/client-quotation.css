@@ -255,6 +255,12 @@
 .client-procedure-field details {
   position: relative;
 }
+.client-procedure-field .client-procedure-empty {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: inherit;
+}
 .client-procedure-field summary {
   cursor: pointer;
   white-space: nowrap;

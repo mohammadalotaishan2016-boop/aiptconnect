@@ -110,7 +110,7 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     allRows(() => db.from('vat_rates').select('id,country_id,vat').is('deleted_at', null).order('id')),
     allRows(() => { let query = db.from('requirements').select('id,country_id,procedure_id,description').is('deleted_at', null); if (profile.role === 'client') query = query.eq('client_visible', true); return query.order('id'); }),
   ]);
-  const error = [clientsError, projectsError, countriesError, categoriesError, servicesError, vatError, requirementsError].find(Boolean);
+  const error = [clientsError, projectsError, countriesError, categoriesError, proceduresError, servicesError, vatError, requirementsError].find(Boolean);
   if (error) throw error;
   const { data: revisionRow, error: revisionError } = await db.from('spreadsheet_workbooks').select('revision,updated_at').eq('id', true).single();
   if (revisionError) throw revisionError;
@@ -121,7 +121,7 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     const visibleClient = (clients ?? []).find((item: any) => item.id === profile.client_id);
     clientType = visibleClient?.client_type ?? null;
   }
-  let feeQuery = db.from('materialized_fees').select('country_id,category,procedure_name,available,currency,official_fee,attorney_fee,total_fee').eq('revision', spreadsheetRevision);
+  let feeQuery = db.from('materialized_fees').select('client_type,country_id,category,procedure_name,available,currency').eq('revision', spreadsheetRevision);
   if (profile.role === 'client') {
     feeQuery = clientType ? feeQuery.eq('client_type', clientType) : feeQuery.is('client_type', null);
   }
@@ -144,6 +144,7 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     projects: visibleProjects,
     countries: countries ?? [],
     available_fees: (availableFees ?? []).map((fee: any) => ({
+      client_type: fee.client_type ?? null,
       country_id: fee.country_id,
       category: fee.category,
       procedure_name: fee.procedure_name,
@@ -289,6 +290,22 @@ async function lookupClassRates(db: any, revision: number, clientType: string | 
   const { data, error } = await query.order('class_type').order('class_number');
   if (error) throw error;
   return (data ?? []).map(coerceFees);
+}
+
+// Pricing tier (workbook tab suffix: chinese / non_chinese / direct) used for fee lookups.
+// A client always uses its own tier; staff use the tier of the client selected in the form.
+async function pricingClientType(db: any, profile: { role: string; client_id?: string | null }, requestedClientId: string | null) {
+  const clientId = profile.role === 'client' ? profile.client_id : requestedClientId;
+  if (!clientId) return null;
+  const { data, error } = await db.from('clients').select('client_type').eq('id', clientId).is('deleted_at', null).maybeSingle();
+  if (error) throw error;
+  return (data?.client_type as string | null) ?? null;
+}
+
+async function currentRevision(db: any) {
+  const { data, error } = await db.from('spreadsheet_workbooks').select('revision').eq('id', true).single();
+  if (error) throw error;
+  return Number(data?.revision);
 }
 
 async function lookupAddonFees(db: any, revision: number, clientType: string | null, countryId: string) {
@@ -522,38 +539,20 @@ Deno.serve(async (request) => {
       const countryId = url.searchParams.get('country_id');
       const category = url.searchParams.get('category');
       if (!countryId || !category) return json({ error: 'country_id and category are required.' }, 400);
-      const { data: revisionRow } = await db.from('spreadsheet_workbooks').select('revision').eq('id', true).single();
-      const revision = Number(revisionRow?.revision);
-      let clientType: string | null = null;
-      if (profile.role === 'client' && profile.client_id) {
-        const { data: clientRow } = await db.from('clients').select('client_type').eq('id', profile.client_id).is('deleted_at', null).maybeSingle();
-        clientType = clientRow?.client_type ?? null;
-      }
-      return json(await lookupFees(db, revision, clientType, countryId, category));
+      const clientType = await pricingClientType(db, profile, url.searchParams.get('client_id'));
+      return json(await lookupFees(db, await currentRevision(db), clientType, countryId, category));
     }
     if (request.method === 'GET' && url.searchParams.get('class_rates') === 'true') {
       const countryId = url.searchParams.get('country_id');
       if (!countryId) return json({ error: 'country_id is required.' }, 400);
-      const { data: revisionRow } = await db.from('spreadsheet_workbooks').select('revision').eq('id', true).single();
-      const revision = Number(revisionRow?.revision);
-      let clientType: string | null = null;
-      if (profile.role === 'client' && profile.client_id) {
-        const { data: clientRow } = await db.from('clients').select('client_type').eq('id', profile.client_id).is('deleted_at', null).maybeSingle();
-        clientType = clientRow?.client_type ?? null;
-      }
-      return json(await lookupClassRates(db, revision, clientType, countryId));
+      const clientType = await pricingClientType(db, profile, url.searchParams.get('client_id'));
+      return json(await lookupClassRates(db, await currentRevision(db), clientType, countryId));
     }
     if (request.method === 'GET' && url.searchParams.get('addon_fees') === 'true') {
       const countryId = url.searchParams.get('country_id');
       if (!countryId) return json({ error: 'country_id is required.' }, 400);
-      const { data: revisionRow } = await db.from('spreadsheet_workbooks').select('revision').eq('id', true).single();
-      const revision = Number(revisionRow?.revision);
-      let clientType: string | null = null;
-      if (profile.role === 'client' && profile.client_id) {
-        const { data: clientRow } = await db.from('clients').select('client_type').eq('id', profile.client_id).is('deleted_at', null).maybeSingle();
-        clientType = clientRow?.client_type ?? null;
-      }
-      return json(await lookupAddonFees(db, revision, clientType, countryId));
+      const clientType = await pricingClientType(db, profile, url.searchParams.get('client_id'));
+      return json(await lookupAddonFees(db, await currentRevision(db), clientType, countryId));
     }
     // Materialize workbook fees (admin-only, called after spreadsheet save or manually)
     if (request.method === 'POST' && url.searchParams.get('action') === 'materialize') {

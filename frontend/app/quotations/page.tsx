@@ -91,7 +91,7 @@ type Lookup = {
   claiming_priority_fees: AddonFee[];
   state_fees: AddonFee[];
   aripo_country_ids: string[];
-  available_fees?: Array<{ country_id: string; category: string; procedure_name: string; available: boolean; currency: string }>;
+  available_fees?: Array<{ client_type?: string | null; country_id: string; category: string; procedure_name: string; available: boolean; currency: string }>;
   vat_rates: Array<{ country_id: string; vat: number }>;
   pricing_sheet?: Array<{ id: string; client_type: string; item_key: string; official_fee: number; attorney_fee: number; total_fee: number; currency: string }>;
 };
@@ -305,6 +305,11 @@ export default function QuotationsPage() {
   }, [api]);
   useEffect(() => { void loadLookup(); }, [loadLookup]);
 
+  // Pricing tier of the client being quoted (workbook tabs "(Chinese)" / "(Non Chinese)").
+  const client = lookup.clients.find((item) => item.id === clientId);
+  const pricingType = client?.client_type ?? null;
+  // client_type is undefined only from an older Edge Function, which already filtered by tier for clients.
+  const matchesPricingType = (fee: { client_type?: string | null }) => fee.client_type === undefined || fee.client_type === pricingType;
   // Fetch fees on-demand when country + category selection changes.
   useEffect(() => {
     if (!countryIds.length || !category || lookupLoading) return;
@@ -316,15 +321,16 @@ export default function QuotationsPage() {
         const newFees = new Map(feeCache);
         const newClassRates = new Map(classRateCache);
         await Promise.all(countryIds.map(async (countryId) => {
-          const feeKey = `${countryId}|${category}`;
+          const feeKey = `${pricingType}|${countryId}|${category}`;
+          const clientParam = clientId ? `&client_id=${encodeURIComponent(clientId)}` : "";
           if (!newFees.has(feeKey)) {
-            const fees = await api<Fee[]>(`quotations?fee_lookup=true&country_id=${countryId}&category=${encodeURIComponent(category)}`);
+            const fees = await api<Fee[]>(`quotations?fee_lookup=true&country_id=${countryId}&category=${encodeURIComponent(category)}${clientParam}`);
             if (cancelled) return;
             newFees.set(feeKey, fees);
           }
-          const classKey = countryId;
+          const classKey = `${pricingType}|${countryId}`;
           if (category === 'Trademark' && !newClassRates.has(classKey)) {
-            const rates = await api<ClassRate[]>(`quotations?class_rates=true&country_id=${countryId}`);
+            const rates = await api<ClassRate[]>(`quotations?class_rates=true&country_id=${countryId}${clientParam}`);
             if (cancelled) return;
             newClassRates.set(classKey, rates);
           }
@@ -336,7 +342,7 @@ export default function QuotationsPage() {
       finally { if (!cancelled && request === feeFetchRef.current) setFeeFetchInProgress(false); }
     })();
     return () => { cancelled = true; };
-  }, [countryIds, category, lookupLoading, api]);
+  }, [countryIds, category, lookupLoading, api, clientId, pricingType]);
   useEffect(() => {
     const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 300);
     return () => window.clearTimeout(timer);
@@ -385,7 +391,6 @@ export default function QuotationsPage() {
     }
     return result.map((quote) => ({ reference: quote.reference_no, client: quote.client?.company_name, invoice_date: quote.invoice_date, status: quote.status, currency: quote.currency, total: quote.grand_total, subject: toPlainText(quote.subject) }));
   };
-  const client = lookup.clients.find((item) => item.id === clientId);
   const isClientRole = clientView || lookup.role === "client";
   const projects = lookup.projects.filter(
     (item) => item.client_id === clientId,
@@ -398,12 +403,13 @@ export default function QuotationsPage() {
     .filter((service) => availableCategories.includes(service.name as Category))
     .map((service) => ({ id: service.id, name: service.name }));
   const selectedService = serviceOptions.find((service) => service.name === category);
-  // Procedure availability follows the service catalog, independently of country rates.
+  // Procedures are the workbook procedure headers priced for this client's tier and service
+  // (and for the selected country once one is chosen).
   const availableProcedures = lookup.procedures.filter(
     (item) => item.category === category && (
-      !countryIds.length ||
       lookup.available_fees?.some((fee) =>
-        countryIds.includes(fee.country_id) &&
+        matchesPricingType(fee) &&
+        (!countryIds.length || countryIds.includes(fee.country_id)) &&
         fee.category === category &&
         fee.procedure_name === item.name &&
         fee.available &&
@@ -414,6 +420,7 @@ export default function QuotationsPage() {
   const availableCountries = lookup.available_fees
     ? lookup.countries.filter((country) =>
       lookup.available_fees?.some((fee) =>
+        matchesPricingType(fee) &&
         fee.country_id === country.id &&
         fee.category === category &&
         fee.available &&
@@ -440,8 +447,8 @@ export default function QuotationsPage() {
       ),
   );
   // Build a combined fee list from the on-demand fee cache for the current selection.
-  const cachedFees = useMemo(() => countryIds.flatMap((countryId) => feeCache.get(`${countryId}|${category}`) ?? []), [countryIds, category, feeCache]);
-  const cachedClassRates = useMemo(() => countryIds.flatMap((countryId) => classRateCache.get(countryId) ?? []), [countryIds, classRateCache]);
+  const cachedFees = useMemo(() => countryIds.flatMap((countryId) => feeCache.get(`${pricingType}|${countryId}|${category}`) ?? []), [countryIds, category, feeCache, pricingType]);
+  const cachedClassRates = useMemo(() => countryIds.flatMap((countryId) => classRateCache.get(`${pricingType}|${countryId}`) ?? []), [countryIds, classRateCache, pricingType]);
   const selectedProceduresHaveWorkbookFees = countryIds.length > 0 && procedureNames.length > 0 &&
     countryIds.every((countryId) => procedureNames.every((procedureName) => {
       const matches = cachedFees.filter((fee) =>
@@ -895,7 +902,7 @@ export default function QuotationsPage() {
           <form onSubmit={event => { event.preventDefault(); if (!client?.client_type) { setError("Your account has no pricing type assigned. Contact your administrator."); return; } if (!validateFeeSelection()) return; setSelected(null); setCart([]); setInvoiceDate(today()); setDiscount(0); setError(""); if (generateFees()) setModal("form"); }}>
             <label className="client-service-field">Services / Project *<select aria-label="Services / Project" value={serviceSelectionConfirmed ? category : ""} disabled={lookupLoading} onChange={event => { setCategory(event.target.value as Category); setServiceSelectionConfirmed(true); setCountryIds([]); setProcedureNames([]); setRequirementIds([]); setClassType(""); setClassCount(1); setClassEntryMode("count"); setSelectedClassNumbers([]); setError(""); }}><option value="" disabled>Select Services / Project</option>{serviceOptions.map(service => <option key={service.id} value={service.name}>{service.name}</option>)}</select></label>
             <label className="client-country-field">Country *<select aria-label="Country" value={countryIds[0] ?? ""} disabled={!serviceSelectionConfirmed || lookupLoading} onChange={event => { setCountryIds(event.target.value ? [event.target.value] : []); setRequirementIds([]); setClassType(""); setSelectedClassNumbers([]); setError(""); }}><option value="">Select Country</option>{availableCountries.map(country => <option key={country.id} value={country.id}>{country.name}</option>)}</select></label>
-            <div className="client-procedure-field"><span>Procedure * <small>(multiple allowed)</small></span><details ref={procedureDropdown}><summary>{!serviceSelectionConfirmed ? "Select service first" : procedureNames.length ? procedureNames.join(", ") : "Select Procedure"}</summary><div>{availableProcedures.map(procedure => <label key={procedure.id}><input type="checkbox" disabled={!serviceSelectionConfirmed} checked={procedureNames.includes(procedure.name)} onChange={event => { const checked = event.target.checked; setProcedureNames(current => checked ? [...current, procedure.name] : current.filter(name => name !== procedure.name)); setError(""); }} />{procedure.name}</label>)}</div></details></div>
+            <div className="client-procedure-field"><span>Procedure * <small>(multiple allowed)</small></span><details ref={procedureDropdown}><summary>{!serviceSelectionConfirmed ? "Select service first" : procedureNames.length ? procedureNames.join(", ") : "Select Procedure"}</summary><div>{serviceSelectionConfirmed && !availableProcedures.length && <p className="client-procedure-empty">{lookupLoading ? "Loading procedures…" : !pricingType ? "No pricing type is assigned to this account." : "No procedures are priced in the fee workbook for this selection."}</p>}{availableProcedures.map(procedure => <label key={procedure.id}><input type="checkbox" disabled={!serviceSelectionConfirmed} checked={procedureNames.includes(procedure.name)} onChange={event => { const checked = event.target.checked; setProcedureNames(current => checked ? [...current, procedure.name] : current.filter(name => name !== procedure.name)); setError(""); }} />{procedure.name}</label>)}</div></details></div>
             {category === "Trademark" && <>
               <label className="client-class-type">Type of class *<select aria-label="Type of class" disabled={!classTypeSelectionReady || lookupLoading || feeFetchInProgress} value={classType} onChange={event => { setClassType(event.target.value as ClassType); setError(""); }}><option value="">{!serviceSelectionConfirmed || !countryIds.length ? "Select service and country first" : !procedureNames.length ? "Select procedure first" : feeFetchInProgress ? "Loading class rates…" : classTypeOptions.length === 0 ? "No class types available" : "Select Type of class"}</option>{classTypeOptions.map(type => <option key={type} value={type}>{type === 'Multi-class' ? 'Multi class' : type}</option>)}</select></label>
               {classTypeSelectionReady && !feeFetchInProgress && classTypeOptions.length === 0 && <p style={{ color: '#d32f2f', fontSize: '0.85rem', margin: '4px 0 0' }}>No class types found for this country. Check that the spreadsheet has Multi class / Up to 3 classes / Up to 5 classes tabs with rates for this country.</p>}

@@ -542,6 +542,19 @@ export default function SpreadsheetPage() {
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
   const [saveError, setSaveError] = useState('');
   const [saveNotification, setSaveNotification] = useState('');
+  // Sheet indexes whose quotation fees failed to refresh after the last save.
+  const [feeRefreshFailures, setFeeRefreshFailures] = useState<number[]>([]);
+  // Rebuild quotation fees one sheet per request (edge compute limits); reports failed sheets.
+  const refreshQuotationFees = useCallback(async (sheetIndexes: number[]) => {
+    const session = (await getSupabaseBrowserClient()?.auth.getSession())?.data.session;
+    if (!session) { setFeeRefreshFailures(sheetIndexes); return; }
+    const results = await Promise.all(sheetIndexes.map((index) =>
+      fetchSupabaseFunction(`quotations?action=materialize&sheet=${index}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      }).then((response) => response.ok, () => false)));
+    setFeeRefreshFailures(sheetIndexes.filter((_, position) => !results[position]));
+  }, []);
   const [sheetPendingDelete, setSheetPendingDelete] = useState<Sheet | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState('');
@@ -638,16 +651,8 @@ export default function SpreadsheetPage() {
             lastSavedRef.current = pending.serialized;
             // Materialize fees in background after workbook revision change (one sheet per request to stay within edge compute limits)
             if (savedNewVersion) {
-              const session = (await supabase.auth.getSession()).data.session;
-              if (session) {
-                const sheetCount = pending.workbook?.sheets?.length ?? 0;
-                for (let i = 0; i < sheetCount; i++) {
-                  fetchSupabaseFunction(`quotations?action=materialize&sheet=${i}`, {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-                  }).catch(() => { /* non-blocking */ });
-                }
-              }
+              const sheetCount = pending.workbook?.sheets?.length ?? 0;
+              void refreshQuotationFees(Array.from({ length: sheetCount }, (_, index) => index));
             }
             if (JSON.stringify(workbookRef.current) === pending.serialized) {
               setSaveStatus('saved');
@@ -668,7 +673,7 @@ export default function SpreadsheetPage() {
       void savePending();
     }, saveImmediatelyRef.current ? 0 : 2000);
     return () => window.clearTimeout(timer);
-  }, [databaseStatus, saveAttempt, workbook]);
+  }, [databaseStatus, saveAttempt, workbook, refreshQuotationFees]);
 
   useEffect(() => {
     if (!saveNotification) return;
@@ -1097,6 +1102,7 @@ export default function SpreadsheetPage() {
           <p>Shared administrator fee workbook · autosaved to Supabase</p></div><span className={`spreadsheet-local-status is-${saveStatus}`} role={saveStatus === 'error' ? 'alert' : 'status'}>● {message || (saveStatus === 'saving' ? 'Saving to database…' : saveStatus === 'error' ? 'Database save failed' : 'Saved to database')}</span></div>
       {saveStatus === 'saving' && <div className="spreadsheet-upload-progress" role="progressbar" aria-label="Saving workbook to Supabase" aria-valuetext="Save in progress"><span /></div>}
       {saveNotification && <div className="spreadsheet-save-notification" role="status">{saveNotification}</div>}
+      {feeRefreshFailures.length > 0 && <div className="spreadsheet-save-error" role="alert"><span>The workbook was saved, but quotation fees for {feeRefreshFailures.length} {feeRefreshFailures.length === 1 ? 'sheet' : 'sheets'} did not refresh. Quotations may show missing countries or procedures until this succeeds.</span><button type="button" onClick={() => void refreshQuotationFees(feeRefreshFailures)}>Retry fee refresh</button></div>}
       {saveStatus === 'error' && <div className="spreadsheet-save-error" role="alert"><span>{isSaveTimeout ? 'Supabase timed out while saving. The result may be uncertain; retrying the same workbook is safe and will not create a duplicate version.' : saveError}</span><button type="button" onClick={() => {
         if (saveError.toLowerCase().includes('changed in another session')) setLoadAttempt((attempt) => attempt + 1);
         else setSaveAttempt((attempt) => attempt + 1);

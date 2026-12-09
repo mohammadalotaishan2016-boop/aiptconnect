@@ -1027,3 +1027,33 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
     from the dashboard). `ClientShell` now applies `is-collapsed` only on `/client-dashboard`; subpages always show ←.
   - Kept on purpose: Times New Roman (CLAUDE.md); shared header follows `dashboard_purple.png` (Customer Service icon,
     avatar chevron); the "N" in the template is the Next.js dev badge.
+
+## T15b — Quotation form: procedures from the fee workbook per pricing tier (branch `task/t15b-quotation-procedures`, 2026-12-09)
+- **Problem:** the Procedure list came from the `procedures` table, so before a country was picked it showed procedures that the
+  fee workbook has no price for. Staff fee lookups always used the generic (no-suffix) tabs instead of the selected client's
+  `(Chinese)` / `(Non Chinese)` tabs. A failed fee rebuild after a workbook save was ignored without any message.
+- **Changed:**
+  - `quotations` Edge Function:
+    - New `pricingClientType()` (client = own tier, staff = `client_id` param) and `currentRevision()`.
+    - `fee_lookup`, `class_rates` and `addon_fees` use these two helpers (three duplicated blocks removed).
+    - Lite lookup returns `client_type` on `available_fees` and now reports `proceduresError`.
+  - `frontend/app/quotations/page.tsx`:
+    - Country and Procedure lists only show workbook entries for the quoted client's tier and the selected service
+      (and country, once chosen).
+    - The fee cache is keyed by tier and `client_id` is passed to fee lookups.
+    - The procedure dropdown shows a message when it is empty.
+  - `frontend/app/spreadsheet/page.tsx`: a fee refresh that fails after a save now shows a banner with "Retry fee refresh".
+- **Tests:**
+  - `tsc` clean. `npm run build` passed.
+  - Regression scripts: list, validity and verification pass. `quotation-class-pricing-regression` and
+    `quotation-request-regression` fail the same way without these changes.
+- **Not deployed:** the `quotations` Edge Function needs
+  `npx supabase functions deploy quotations --project-ref davupzevvsngppcrynoj`.
+  The frontend works with the old function until then, but staff tier filtering only applies after the deploy.
+- **Defaults chosen (user said "proceed" without picking):**
+  - Workbook procedure headers must still match a `procedures.description`. Unmatched headers stay hidden.
+  - A client with no tier sees the existing "no pricing type" message.
+- **Open:**
+  - Live data was not checked (the read-only DB query was blocked). Confirm in the UI that Chinese and Non Chinese clients
+    see Registration / Search / Renewal / Recordal of Assignment / Change of Name or Address.
+  - If any of these is missing, add it to `procedures` or decide to show workbook names directly.
