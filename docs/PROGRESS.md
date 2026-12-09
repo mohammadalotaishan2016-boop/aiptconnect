@@ -1020,3 +1020,10 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - Removed stale mobile rules from the old icon-tile design that forced 125px auto-fit columns on phones (names broke per letter).
   - Download icon no longer shrinks; grid is 3 columns ≥1500px, 2 columns 1000–1499px, 1 column below.
   - Font stays Times New Roman (CLAUDE.md), the template's sans-serif is the only remaining difference.
+- **Schedule of Fees validated against `frontend/UI/schedule_of_fees_redesign.png` (2026-12-09):** rendered with the real
+  shell markup + all real CSS in Edge at 1894/1440/768/390. Page body matches (heading, white panel header, light lines,
+  red PDF icons, lavender outline Download buttons, 3/2/1 columns, no horizontal scroll).
+  - Fixed: back button in the client rail pointed → on subpages after the user pressed Back once (collapsed state kept
+    from the dashboard). `ClientShell` now applies `is-collapsed` only on `/client-dashboard`; subpages always show ←.
+  - Kept on purpose: Times New Roman (CLAUDE.md); shared header follows `dashboard_purple.png` (Customer Service icon,
+    avatar chevron); the "N" in the template is the Next.js dev badge.

@@ -171,7 +171,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         </div>
       </header>
       <div className="client-home-layout">
-        <aside className={`client-home-rail${railCollapsed ? ' is-collapsed' : ''}`} aria-label="Client navigation">
+        <aside className={`client-home-rail${railCollapsed && pathname === '/client-dashboard' ? ' is-collapsed' : ''}`} aria-label="Client navigation">
           <button className="client-home-rail-button client-home-dashboard-back" type="button" aria-label={pathname !== '/client-dashboard' ? shellText.back : (railCollapsed ? 'Expand dashboard navigation' : 'Collapse dashboard navigation')} title={pathname !== '/client-dashboard' ? shellText.back : (railCollapsed ? 'Expand dashboard navigation' : 'Collapse dashboard navigation')} onClick={() => { if (pathname !== '/client-dashboard') { setRailCollapsed(true); router.push('/client-dashboard'); } else setRailCollapsed(value => !value); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
           </button>
