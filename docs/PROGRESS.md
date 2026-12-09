@@ -989,3 +989,11 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 ### Open questions
 - Laravel requirements: filter by `approval_status`? Extend query with service and flag? (from L1c)
 - `npm run lint` has no ESLint config (ESLint 9). Add one?
+- **Language logo + Filipino removed (2026-12-09, user request):**
+  - New `frontend/public/images/aipt-circles-logo-zh.svg` (爱 啊 皮 爱 替, same circles/colors, white outline on characters).
+  - `clientLogoSrc(language)` in `ClientDashboardLanguageSelector.tsx`: Chinese logo for `zh`, English logo for `en` and `ar`.
+    Used by the client header and the dashboard tutorial dialog. Sign-in pages keep the English logo (no language menu there).
+  - Filipino removed from the client language menu, the `DashboardLanguage` type (now `ar | en | zh`, `as const`) and all
+    client translations (shell, dashboard, support chat, auto-translator). A saved `fil` preference falls back to English.
+  - Shared `isDashboardLanguage()` replaces the 2 copied language-list checks.
+  - Not changed: Edge Function `google-translate` still accepts `fil` (backend, unused now; no deploy needed).

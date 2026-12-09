@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../lib/supabase/browser';
 import AccountMenu from './AccountMenu';
-import ClientDashboardLanguageSelector from './ClientDashboardLanguageSelector';
+import ClientDashboardLanguageSelector, { clientLogoSrc, isDashboardLanguage } from './ClientDashboardLanguageSelector';
 import type { DashboardLanguage } from './ClientDashboardLanguageSelector';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
 
@@ -18,7 +18,6 @@ type ClientShellText = { welcome: string; back: string; controls: string; checki
 const shellTranslations: Record<DashboardLanguage, ClientShellText> = {
   en: { welcome: 'Welcome,', back: 'Back to dashboard', controls: 'Dashboard controls', checking: 'Checking client access...', denied: 'Client access is required.', rights: 'AIP&T All rights reserved', service: 'Technical Support Services', customerService: 'Customer Service', logout: 'Logout', update: 'Update client information', password: 'Update password' },
   ar: { welcome: 'مرحباً،', back: 'العودة إلى لوحة التحكم', controls: 'عناصر التحكم في لوحة المعلومات', checking: 'جارٍ التحقق من وصول العميل...', denied: 'يلزم الوصول كعميل.', rights: 'AIP&T جميع الحقوق محفوظة', service: 'خدمات الدعم الفني', customerService: 'خدمة العملاء', logout: 'تسجيل الخروج', update: 'تحديث معلومات العميل', password: 'تحديث كلمة المرور' },
-  fil: { welcome: 'Maligayang pagdating,', back: 'Bumalik sa dashboard', controls: 'Mga kontrol ng dashboard', checking: 'Sinusuri ang access ng kliyente...', denied: 'Kinakailangan ang access ng kliyente.', rights: 'AIP&T Nakalaan ang lahat ng karapatan', service: 'Mga Serbisyo ng Teknikal na Suporta', customerService: 'Serbisyo sa Customer', logout: 'Mag-log out', update: 'I-update ang impormasyon ng kliyente', password: 'I-update ang password' },
   zh: { welcome: '欢迎，', back: '返回仪表板', controls: '仪表板控制', checking: '正在检查客户访问权限...', denied: '需要客户访问权限。', rights: 'AIP&T 保留所有权利', service: '技术支持服务', customerService: '客户服务', logout: '退出登录', update: '更新客户信息', password: '更新密码' },
 };
 const readableDashboardRoutes: Record<string, string> = {
@@ -76,11 +75,11 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   }, [router]);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('aipt-client-dashboard-language') as DashboardLanguage | null;
-    if (saved && ['ar', 'en', 'fil', 'zh'].includes(saved)) setLanguage(saved);
+    const saved = window.localStorage.getItem('aipt-client-dashboard-language');
+    if (isDashboardLanguage(saved)) setLanguage(saved);
     const handleLanguageChange = (event: Event) => {
-      const code = (event as CustomEvent<DashboardLanguage>).detail;
-      if (['ar', 'en', 'fil', 'zh'].includes(code)) setLanguage(code);
+      const code = (event as CustomEvent<unknown>).detail;
+      if (isDashboardLanguage(code)) setLanguage(code);
     };
     window.addEventListener('aipt-client-dashboard-language-change', handleLanguageChange);
     return () => window.removeEventListener('aipt-client-dashboard-language-change', handleLanguageChange);
@@ -148,7 +147,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       {accessState === 'allowed' && <ClientAutoTranslator rootRef={shellRef} language={language} />}
       <header className="client-home-header" dir="ltr">
         <Link className="client-home-brand" href="/client-dashboard" aria-label="AIP&T home">
-          <img className="client-home-brand-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" />
+          <img className="client-home-brand-logo" src={clientLogoSrc(language)} alt="AIP&T" />
         </Link>
         <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong>{name}</strong></h1>
         <div className="client-home-account">

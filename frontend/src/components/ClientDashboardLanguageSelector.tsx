@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 const languages = [
   { code: 'ar', label: 'العربية' },
   { code: 'en', label: 'English' },
-  { code: 'fil', label: 'Filipino' },
   { code: 'zh', label: '中文' },
-];
+] as const;
 
 export type DashboardLanguage = typeof languages[number]['code'];
+const languageCodes: readonly string[] = languages.map((language) => language.code);
+export const isDashboardLanguage = (value: unknown): value is DashboardLanguage => typeof value === 'string' && languageCodes.includes(value);
+/** Circles logo for the selected language: Chinese logo for zh, English logo for en and ar. */
+export const clientLogoSrc = (language: DashboardLanguage) => (language === 'zh' ? '/images/aipt-circles-logo-zh.svg' : '/images/aipt-circles-logo.svg');
 
 function LanguageFlag({ code }: { code: DashboardLanguage }) {
   if (code === 'ar') return <svg className="client-language-flag" viewBox="0 0 30 18" aria-hidden="true">
@@ -25,16 +28,6 @@ function LanguageFlag({ code }: { code: DashboardLanguage }) {
     <path d="M15 0v18M0 9h30" stroke="#fff" strokeWidth="6" />
     <path d="M15 0v18M0 9h30" stroke="#c8102e" strokeWidth="2.5" />
   </svg>;
-  if (code === 'fil') return <svg className="client-language-flag" viewBox="0 0 30 18" aria-hidden="true">
-    <rect width="30" height="9" fill="#0038a8" />
-    <rect y="9" width="30" height="9" fill="#ce1126" />
-    <path d="M0 0 13 9 0 18Z" fill="#fff" />
-    <circle cx="4.6" cy="9" r="2.1" fill="#fcd116" />
-    <path d="m4.6 5.9.45 1.8 1.25-.9-.65 1.5 1.9.2-1.7.8 1.1 1.4-1.7-.7-.65 1.8-.4-1.8-1.4.9.8-1.6-1.8-.1 1.6-.8-1.1-1.4 1.7.7Z" fill="#fcd116" />
-    <circle cx="10.6" cy="4" r=".75" fill="#fcd116" />
-    <circle cx="10.6" cy="14" r=".75" fill="#fcd116" />
-    <circle cx="1.8" cy="9" r=".75" fill="#fcd116" />
-  </svg>;
   return <svg className="client-language-flag" viewBox="0 0 30 18" aria-hidden="true">
     <rect width="30" height="18" fill="#de2910" />
     <path d="m6 2 1.15 2.35 2.6.38-1.88 1.83.44 2.59L6 7.93l-2.32 1.22.44-2.59-1.88-1.83 2.6-.38Z" fill="#ffde00" />
@@ -43,7 +36,7 @@ function LanguageFlag({ code }: { code: DashboardLanguage }) {
 }
 
 export default function ClientDashboardLanguageSelector() {
-  const [selectedLanguage, setSelectedLanguage] = useState(languages[1]);
+  const [selectedLanguage, setSelectedLanguage] = useState<typeof languages[number]>(languages[1]);
   const [open, setOpen] = useState(false);
   const selector = useRef<HTMLDivElement>(null);
 

@@ -49,13 +49,13 @@ function translatedLabel(language: DashboardLanguage) {
   return {
     ar: 'تعذرت ترجمة بعض محتويات الصفحة. يرجى المحاولة مرة أخرى لاحقاً.',
     en: 'Some page content could not be translated. Please try again later.',
-    fil: 'Hindi maisalin ang ilang nilalaman ng pahina. Subukan muli mamaya.',
+   
     zh: '部分页面内容无法翻译。请稍后重试。',
   }[language];
 }
 
 function retryLabel(language: DashboardLanguage) {
-  return { ar: 'إعادة المحاولة', en: 'Retry translation', fil: 'Subukan muli ang pagsasalin', zh: '重试翻译' }[language];
+  return { ar: 'إعادة المحاولة', en: 'Retry translation', zh: '重试翻译' }[language];
 }
 
 export default function ClientAutoTranslator({ rootRef, language }: { rootRef: RefObject<HTMLElement | null>; language: DashboardLanguage }) {

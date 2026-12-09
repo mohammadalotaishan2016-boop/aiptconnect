@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="50" viewBox="0 0 224 50" role="img" aria-label="AIP&amp;T">
+  <g fill="#2e1f73">
+    <circle cx="24" cy="25.5" r="22.5"/>
+    <circle cx="68" cy="25.5" r="22.5"/>
+    <circle cx="112" cy="25.5" r="22.5"/>
+    <circle cx="156" cy="25.5" r="22.5"/>
+    <circle cx="200" cy="25.5" r="22.5"/>
+  </g>
+  <circle cx="24" cy="24" r="22.5" fill="#6a4be0"/>
+  <circle cx="68" cy="24" r="22.5" fill="#8466e7"/>
+  <circle cx="112" cy="24" r="22.5" fill="#a28ef0"/>
+  <circle cx="156" cy="24" r="22.5" fill="#c2b5f5"/>
+  <circle cx="200" cy="24" r="22.5" fill="#ddd5fa"/>
+  <g font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC',sans-serif" font-size="27" font-weight="700" text-anchor="middle" fill="#000" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+    <text x="24" y="33.5">爱</text>
+    <text x="68" y="33.5">啊</text>
+    <text x="112" y="33.5">皮</text>
+    <text x="156" y="33.5">爱</text>
+    <text x="200" y="33.5">替</text>
+  </g>
+</svg>

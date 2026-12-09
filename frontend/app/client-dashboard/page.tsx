@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ClientDashboardSupportChat from '../../src/components/ClientDashboardSupportChat';
+import { clientLogoSrc, isDashboardLanguage } from '../../src/components/ClientDashboardLanguageSelector';
+import type { DashboardLanguage } from '../../src/components/ClientDashboardLanguageSelector';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 const destinations: { key: string; label: string; href: string }[] = [
   { key: 'schedule-of-fees', label: 'Schedule of Fees', href: '/client-dashboard/schedule-of-fees' },
@@ -53,7 +55,7 @@ function readDataArray(body: unknown): UpdateItem[] {
 }
 
 export default function ClientDashboardPage() {
-  const [language, setLanguage] = useState<'en' | 'ar' | 'fil' | 'zh'>('en');
+  const [language, setLanguage] = useState<DashboardLanguage>('en');
   const [tutorials, setTutorials] = useState<Record<string, TutorialLink>>({});
   const [tutorialsLoaded, setTutorialsLoaded] = useState(false);
   const [tutorialsFailed, setTutorialsFailed] = useState(false);
@@ -66,10 +68,10 @@ export default function ClientDashboardPage() {
   const [activeTutorial, setActiveTutorial] = useState<TutorialLink | null>(null);
   useEffect(() => {
     const saved = window.localStorage.getItem('aipt-client-dashboard-language');
-    if (saved && ['en', 'ar', 'fil', 'zh'].includes(saved)) setLanguage(saved as 'en' | 'ar' | 'fil' | 'zh');
+    if (isDashboardLanguage(saved)) setLanguage(saved);
     const handleLanguageChange = (event: Event) => {
-      const code = (event as CustomEvent<'en' | 'ar' | 'fil' | 'zh'>).detail;
-      if (['en', 'ar', 'fil', 'zh'].includes(code)) setLanguage(code);
+      const code = (event as CustomEvent<unknown>).detail;
+      if (isDashboardLanguage(code)) setLanguage(code);
     };
     window.addEventListener('aipt-client-dashboard-language-change', handleLanguageChange);
     return () => window.removeEventListener('aipt-client-dashboard-language-change', handleLanguageChange);
@@ -206,20 +208,19 @@ export default function ClientDashboardPage() {
     void Promise.all([loadTutorials(), loadCardSettings()]);
     return () => controller.abort();
   }, []);
-  const translatedLabels: Record<string, Record<'en' | 'ar' | 'fil' | 'zh', string>> = {
-    'schedule-of-fees': { en: 'Schedule of Fees', ar: 'جدول الرسوم', fil: 'Talaan ng mga Bayarin', zh: '费用表' },
-    quotations: { en: 'Quotation', ar: 'عرض سعر', fil: 'Sipi ng Presyo', zh: '报价' },
-    requirements: { en: 'Requirements', ar: 'المتطلبات', fil: 'Mga Kinakailangan', zh: '所需材料' },
-    statements: { en: 'Statements', ar: 'الكشوفات', fil: 'Mga Pahayag', zh: '账单' },
-    poa: { en: 'POA', ar: 'التوكيل', fil: 'POA', zh: '授权书' },
-    projects: { en: 'Your Work', ar: 'أعمالك', fil: 'Iyong Trabaho', zh: '您的项目' },
-    notifications: { en: 'News Feed', ar: 'الإشعارات', fil: 'Mga Abiso', zh: '通知' },
-    doa: { en: 'DOA', ar: 'سند التنازل', fil: 'DOA', zh: '转让契约' },
+  const translatedLabels: Record<string, Record<DashboardLanguage, string>> = {
+    'schedule-of-fees': { en: 'Schedule of Fees', ar: 'جدول الرسوم', zh: '费用表' },
+    quotations: { en: 'Quotation', ar: 'عرض سعر', zh: '报价' },
+    requirements: { en: 'Requirements', ar: 'المتطلبات', zh: '所需材料' },
+    statements: { en: 'Statements', ar: 'الكشوفات', zh: '账单' },
+    poa: { en: 'POA', ar: 'التوكيل', zh: '授权书' },
+    projects: { en: 'Your Work', ar: 'أعمالك', zh: '您的项目' },
+    notifications: { en: 'News Feed', ar: 'الإشعارات', zh: '通知' },
+    doa: { en: 'DOA', ar: 'سند التنازل', zh: '转让契约' },
   };
   const uiLabels = {
     en: { tutorial: 'Tutorial', chat: 'Chat Us', dashboard: 'Client dashboard', dashboardTitle: 'Client Dashboard', dashboardSubtitle: 'Dashboard services', services: 'Dashboard services', servicesCount: 'services', totalServices: 'Total services', availableServices: 'Available', comingSoonCount: 'Coming soon', newUpdatesCount: 'New updates', watch: 'Watch', unavailable: 'unavailable', notAssigned: 'not assigned', loading: 'loading', newUpdates: 'new updates', updatesUnavailable: 'Updates unavailable', comingSoon: 'Coming soon' },
     ar: { tutorial: 'شرح', chat: 'تواصل معنا', dashboard: 'لوحة العميل', dashboardTitle: 'لوحة العميل', dashboardSubtitle: 'خدمات لوحة التحكم', services: 'خدمات لوحة التحكم', servicesCount: 'خدمات', totalServices: 'إجمالي الخدمات', availableServices: 'متاح', comingSoonCount: 'قريباً', newUpdatesCount: 'تحديثات جديدة', watch: 'شاهد', unavailable: 'غير متاح', notAssigned: 'غير مخصص', loading: 'جارٍ التحميل', newUpdates: 'تحديثات جديدة', updatesUnavailable: 'التحديثات غير متاحة', comingSoon: 'قريباً' },
-    fil: { tutorial: 'Tutorial', chat: 'Makipag-chat', dashboard: 'Dashboard ng kliyente', dashboardTitle: 'Dashboard ng Kliyente', dashboardSubtitle: 'Mga serbisyo ng dashboard', services: 'Mga serbisyo ng dashboard', servicesCount: 'serbisyo', totalServices: 'Kabuuang serbisyo', availableServices: 'Available', comingSoonCount: 'Malapit na', newUpdatesCount: 'Mga bagong update', watch: 'Panoorin', unavailable: 'hindi available', notAssigned: 'hindi nakatalaga', loading: 'naglo-load', newUpdates: 'mga bagong update', updatesUnavailable: 'Hindi available ang mga update', comingSoon: 'Malapit na' },
     zh: { tutorial: '教程', chat: '联系客服', dashboard: '客户仪表板', dashboardTitle: '客户仪表板', dashboardSubtitle: '仪表板服务', services: '仪表板服务', servicesCount: '项服务', totalServices: '服务总数', availableServices: '可用', comingSoonCount: '即将推出', newUpdatesCount: '最新更新', watch: '观看', unavailable: '不可用', notAssigned: '未分配', loading: '加载中', newUpdates: '条新更新', updatesUnavailable: '更新不可用', comingSoon: '即将推出' },
   }[language];
   const tutorialStatus = !tutorialsLoaded ? uiLabels.loading : tutorialsFailed ? uiLabels.unavailable : uiLabels.notAssigned;
@@ -260,7 +261,7 @@ export default function ClientDashboardPage() {
     {activeTutorial && <div className="client-home-tutorial-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setActiveTutorial(null); }}>
       <section className="client-home-tutorial-dialog" role="dialog" aria-modal="true" aria-labelledby="client-home-tutorial-title">
         <header>
-          <img className="client-home-tutorial-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" />
+          <img className="client-home-tutorial-logo" src={clientLogoSrc(language)} alt="AIP&T" />
           <div className="client-home-tutorial-heading"><span>{uiLabels.tutorial}</span><h2 id="client-home-tutorial-title">{activeTutorial.title}</h2></div>
           <button type="button" onClick={() => setActiveTutorial(null)} aria-label="Close tutorial video">×</button>
         </header>
