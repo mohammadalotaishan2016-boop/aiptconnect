@@ -1108,3 +1108,21 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
      This saves the missing tabs and rebuilds the fee data with the new parser.
   - Until then the list shows only the procedures already in the fee data (Registration, Search, Renewal). With the old
     function, a client cannot save Renewal ("does not belong to the selected service").
+
+## T15d — Quotation Procedure list shows the /procedure catalog (branch `task/t15d-catalog-procedures`, 2026-12-09)
+- **Request (user):** show the procedures from `/procedure` in the Procedure selection of `/client-dashboard/quotations`.
+- **Decision (user):** list every catalog procedure for the selected service. Procedures with no workbook fee for the
+  chosen country are greyed out, labelled "No fee for this country", and cannot be selected. Workbook-only procedures
+  (no catalog row) are no longer listed (this replaces the T15c "workbook headers" list).
+- **Changed (frontend only, no DB or Edge Function change):**
+  - `frontend/app/quotations/page.tsx`:
+    - Procedure options = `lookup.procedures` for the selected service. Clients only get procedures marked
+      "Show to clients" (filter already in the `quotations` lookup).
+    - The list opens once a service is picked. Before a country is picked it says "Select a country to choose procedures."
+    - A procedure is selectable only when the workbook prices it for every selected country in the pricing tier.
+      `availableProcedures` now means "priced catalog procedures", so cart, requirements and validation logic are unchanged.
+  - `frontend/app/quotations/client-quotation.css`: greyed-out style and "No fee" label.
+- **Tests:** `tsc` clean, `npm run build` passed; list, validity and verification regressions pass.
+- **Open:** catalog "Recording of Assignment" / "Change of Name/Address" vs workbook "Recordal of Assignment" /
+  "Change of Name or Address" do not match, so those two show as "No fee" until the names are aligned
+  (rename in `/procedure` or in the workbook, then press "Update Database").

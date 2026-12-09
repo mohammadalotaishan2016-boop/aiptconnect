@@ -297,6 +297,15 @@
 .client-procedure-field input {
   accent-color: var(--client-primary,#17a2b8);
 }
+.client-procedure-field details label.is-unpriced {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.client-procedure-field details label .client-procedure-nofee {
+  margin-left: auto;
+  padding-left: 8px;
+  font-style: italic;
+}
 .client-quotation-page .quotation-toolbar {
   display: flex;
   align-items: center;

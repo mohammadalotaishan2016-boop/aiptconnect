@@ -407,21 +407,24 @@ export default function QuotationsPage() {
   // Build a combined fee list from the on-demand fee cache for the current selection.
   const cachedFees = useMemo(() => countryIds.flatMap((countryId) => feeCache.get(`${pricingType}|${countryId}|${category}`) ?? []), [countryIds, category, feeCache, pricingType]);
   const cachedClassRates = useMemo(() => countryIds.flatMap((countryId) => classRateCache.get(`${pricingType}|${countryId}`) ?? []), [countryIds, classRateCache, pricingType]);
-  // Procedures come from the workbook: the priced procedure headers of the selected countries'
-  // fee rows for this service and pricing tier, in the order the rows are returned.
-  // A catalog procedure with the same name supplies its id (so its requirements apply);
-  // workbook-only procedures get a synthetic id and have no requirements.
+  // Procedure options are the /procedure catalog for this service (clients only receive
+  // procedures marked "Show to clients"). A procedure is selectable only when the workbook
+  // prices it for every selected country in this pricing tier.
   const countryFeesLoaded = countryIds.length > 0 &&
     countryIds.every((countryId) => feeCache.has(`${pricingType}|${countryId}|${category}`));
-  const availableProcedures: Procedure[] = useMemo(() => {
-    if (!countryFeesLoaded) return [];
-    const names = [...new Set(cachedFees
-      .filter((fee) => fee.category === category && fee.available !== false && fee.currency === "USD")
-      .map((fee) => fee.procedure_name))];
-    return names.map((name) =>
-      lookup.procedures.find((item) => item.category === category && item.name === name) ??
-      { id: `workbook:${category}:${name}`, name, category });
-  }, [countryFeesLoaded, cachedFees, category, lookup.procedures]);
+  const catalogProcedures = useMemo(() => lookup.procedures.filter((item) => item.category === category), [lookup.procedures, category]);
+  const pricedProcedureNames = useMemo(() => {
+    if (!countryFeesLoaded) return new Set<string>();
+    const pricedIn = (countryId: string) => new Set(cachedFees
+      .filter((fee) => fee.country_id === countryId && fee.category === category && fee.available !== false && fee.currency === "USD")
+      .map((fee) => fee.procedure_name));
+    const perCountry = countryIds.map(pricedIn);
+    return new Set(catalogProcedures.map((item) => item.name).filter((name) => perCountry.every((names) => names.has(name))));
+  }, [countryFeesLoaded, cachedFees, category, countryIds, catalogProcedures]);
+  const availableProcedures: Procedure[] = useMemo(
+    () => catalogProcedures.filter((item) => pricedProcedureNames.has(item.name)),
+    [catalogProcedures, pricedProcedureNames],
+  );
   const availableProcedureKey = availableProcedures.map((item) => item.name).join("\n");
   // Drop selected procedures the current country / tier no longer prices (e.g. client changed).
   useEffect(() => {
@@ -433,11 +436,13 @@ export default function QuotationsPage() {
     });
   }, [countryFeesLoaded, availableProcedureKey]);
   const procedureStatus = !serviceSelectionConfirmed ? "Select service first"
+    : !catalogProcedures.length ? "No procedures are set up for this service."
     : !countryIds.length ? "Select country first"
     : feeFetchError ? "Procedures could not be loaded"
     : !countryFeesLoaded || feeFetchInProgress ? "Loading procedures…"
     : !availableProcedures.length ? "No procedures available"
     : "";
+  const noFeeLabel = countryIds.length > 1 ? "No fee for every selected country" : "No fee for this country";
   const availableCountries = lookup.available_fees
     ? lookup.countries.filter((country) =>
       lookup.available_fees?.some((fee) =>
@@ -920,7 +925,7 @@ export default function QuotationsPage() {
           <form onSubmit={event => { event.preventDefault(); if (!client?.client_type) { setError("Your account has no pricing type assigned. Contact your administrator."); return; } if (!validateFeeSelection()) return; setSelected(null); setCart([]); setInvoiceDate(today()); setDiscount(0); setError(""); if (generateFees()) setModal("form"); }}>
             <label className="client-service-field">Services / Project *<select aria-label="Services / Project" value={serviceSelectionConfirmed ? category : ""} disabled={lookupLoading} onChange={event => { setCategory(event.target.value as Category); setServiceSelectionConfirmed(true); setCountryIds([]); setProcedureNames([]); setRequirementIds([]); setClassType(""); setClassCount(1); setClassEntryMode("count"); setSelectedClassNumbers([]); setError(""); }}><option value="" disabled>Select Services / Project</option>{serviceOptions.map(service => <option key={service.id} value={service.name}>{service.name}</option>)}</select></label>
             <label className="client-country-field">Country *<select aria-label="Country" value={countryIds[0] ?? ""} disabled={!serviceSelectionConfirmed || lookupLoading} onChange={event => { setCountryIds(event.target.value ? [event.target.value] : []); setProcedureNames([]); setRequirementIds([]); setClassType(""); setSelectedClassNumbers([]); setError(""); }}><option value="">Select Country</option>{availableCountries.map(country => <option key={country.id} value={country.id}>{country.name}</option>)}</select></label>
-            <div className="client-procedure-field"><span>Procedure * <small>(multiple allowed)</small></span><details ref={procedureDropdown} aria-disabled={!serviceSelectionConfirmed || !countryIds.length}><summary onClick={event => { if (!serviceSelectionConfirmed || !countryIds.length) event.preventDefault(); }} aria-busy={feeFetchInProgress}>{procedureNames.length ? procedureNames.join(", ") : procedureStatus || "Select Procedure"}</summary><div>{procedureStatus && !(procedureStatus === "Select service first" || procedureStatus === "Select country first") && <p className="client-procedure-empty" role={feeFetchError ? "alert" : "status"}>{feeFetchError ? <>{feeFetchError} <button type="button" onClick={() => setFeeFetchAttempt(attempt => attempt + 1)}>Retry</button></> : procedureStatus === "No procedures available" ? !pricingType ? "No pricing type is assigned to this account." : "No procedures are priced in the fee workbook for this service and country." : procedureStatus}</p>}{availableProcedures.map(procedure => <label key={procedure.id}><input type="checkbox" checked={procedureNames.includes(procedure.name)} onChange={event => { const checked = event.target.checked; setProcedureNames(current => checked ? (current.includes(procedure.name) ? current : [...current, procedure.name]) : current.filter(name => name !== procedure.name)); setError(""); }} />{procedure.name}</label>)}</div></details></div>
+            <div className="client-procedure-field"><span>Procedure * <small>(multiple allowed)</small></span><details ref={procedureDropdown} aria-disabled={!serviceSelectionConfirmed}><summary onClick={event => { if (!serviceSelectionConfirmed) event.preventDefault(); }} aria-busy={feeFetchInProgress}>{procedureNames.length ? procedureNames.join(", ") : !serviceSelectionConfirmed ? procedureStatus : "Select Procedure"}</summary><div>{procedureStatus && procedureStatus !== "Select service first" && <p className="client-procedure-empty" role={feeFetchError ? "alert" : "status"}>{feeFetchError ? <>{feeFetchError} <button type="button" onClick={() => setFeeFetchAttempt(attempt => attempt + 1)}>Retry</button></> : procedureStatus === "Select country first" ? "Select a country to choose procedures." : procedureStatus === "No procedures available" ? !pricingType ? "No pricing type is assigned to this account." : "None of these procedures has a fee in the workbook for this country." : procedureStatus}</p>}{catalogProcedures.map(procedure => { const priced = pricedProcedureNames.has(procedure.name); return <label key={procedure.id} className={priced ? undefined : "is-unpriced"}><input type="checkbox" disabled={!priced} checked={procedureNames.includes(procedure.name)} onChange={event => { const checked = event.target.checked; setProcedureNames(current => checked ? (current.includes(procedure.name) ? current : [...current, procedure.name]) : current.filter(name => name !== procedure.name)); setError(""); }} />{procedure.name}{countryFeesLoaded && !priced && <small className="client-procedure-nofee">{noFeeLabel}</small>}</label>; })}</div></details></div>
             {category === "Trademark" && <>
               <label className="client-class-type">Type of class *<select aria-label="Type of class" disabled={!classTypeSelectionReady || lookupLoading || feeFetchInProgress} value={classType} onChange={event => { setClassType(event.target.value as ClassType); setError(""); }}><option value="">{!serviceSelectionConfirmed || !countryIds.length ? "Select service and country first" : !procedureNames.length ? "Select procedure first" : feeFetchInProgress ? "Loading class rates…" : classTypeOptions.length === 0 ? "No class types available" : "Select Type of class"}</option>{classTypeOptions.map(type => <option key={type} value={type}>{type === 'Multi-class' ? 'Multi class' : type}</option>)}</select></label>
               {classTypeSelectionReady && !feeFetchInProgress && classTypeOptions.length === 0 && <p style={{ color: '#d32f2f', fontSize: '0.85rem', margin: '4px 0 0' }}>No class types found for this country. Check that the spreadsheet has Multi class / Up to 3 classes / Up to 5 classes tabs with rates for this country.</p>}
