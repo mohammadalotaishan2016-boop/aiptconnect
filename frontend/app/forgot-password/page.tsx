@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AuthArtwork } from '../../src/components/AuthArtwork';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -47,49 +47,39 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
+    <main className="auth-page auth-centered">
+      <AuthCard>
+        <form className="login-form simple-auth" onSubmit={submit}>
+          <header>
+            <h1>Forgot Password</h1>
+            <p>Enter your email and we will send a six-digit verification code.</p>
+          </header>
+
+          <label htmlFor="fp-email">Email Address <em>*</em></label>
+          <div className="field">
+            <span className="field-icon">✉</span>
+            <input
+              id="fp-email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Enter your email"
+              type="email"
+              autoComplete="email"
+              autoFocus
+            />
           </div>
 
-          <form className="login-form simple-auth" onSubmit={submit}>
-            <header>
-              <h1>Forgot Password</h1>
-              <p>Enter your email and we will send a six-digit verification code.</p>
-            </header>
+          {error && <p className="trouble" role="alert">{error}</p>}
 
-            <label htmlFor="fp-email">Email Address <em>*</em></label>
-            <div className="field">
-              <span className="field-icon">✉</span>
-              <input
-                id="fp-email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
-                type="email"
-                autoComplete="email"
-                autoFocus
-              />
-            </div>
+          <button className="primary-button" type="submit" disabled={busy}>
+            {busy ? 'Sending code…' : 'Send verification code'}
+          </button>
 
-            {error && <p className="trouble" role="alert">{error}</p>}
-
-            <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? 'Sending code…' : 'Send verification code'}
-            </button>
-
-            <p className="access">
-              <Link href="/login">Back to Login</Link>
-            </p>
-          </form>
-
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
-        </div>
-        <AuthArtwork />
-      </section>
+          <p className="access">
+            <Link href="/login">Back to Login</Link>
+          </p>
+        </form>
+      </AuthCard>
     </main>
   );
 }

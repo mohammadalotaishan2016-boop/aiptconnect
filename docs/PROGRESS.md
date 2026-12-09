@@ -959,3 +959,12 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - Checked with Playwright (Edge) at 1440/768/390: matches template, no horizontal scroll, validation states OK.
 - **Open:** register, forgot-password, invite, change-password still use the old split layout (not requested).
 - **Open:** the 8 client pages still need a logged-in visual check (Chrome extension or a local test client account).
+- **T116b update (user approved "proceed"):** all sign-in pages now use the centered card.
+  - New shared `src/components/AuthCard.tsx` (logo, card, © footer) + `app/auth-centered.css` (global). `login.css` removed (moved into it).
+  - Pages: login, register, forgot-password, forgot-password/verify-otp, invite, change-password, login/waiting.
+    Side artwork removed from these pages (`AuthArtwork` component kept, now unused).
+  - Fixed: waiting page lost its styles after the login rewrite; inline teal on the waiting timer; register teal colors
+    tokenized; password checklist showed `?` instead of a check mark; Arial in register controls.
+  - Checked with Playwright (Edge) at 1440/768/390: no horizontal scroll, no errors. verify-otp and change-password redirect
+    without a pending reset (expected), so they were checked through the shared CSS only.
+  - Claude in Chrome was not connected, so the 8 client pages are still not visually checked.

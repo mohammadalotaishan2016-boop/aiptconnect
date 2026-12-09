@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import './login.css';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { getRoleDestination } from '../../src/lib/auth/role-routing';
 
@@ -175,9 +175,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="auth-page login-page">
-      <section className="login-card" aria-labelledby="login-title">
-        <img className="login-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" width={224} height={50} />
+    <main className="auth-page auth-centered">
+      <AuthCard>
         <form className="login-form" onSubmit={submit} noValidate>
           <header>
             <h1 id="login-title">Welcome Back</h1>
@@ -261,8 +260,8 @@ export default function LoginPage() {
             Don&apos;t have an account? <Link href="/register">Register</Link>
           </p>
         </form>
-      </section>
-      <footer className="login-footer">© 2026 AIP&amp;T. All rights reserved.</footer>
+      </AuthCard>
+
       {/* Account locked modal */}
       {modal?.type === 'locked' && (
         <div

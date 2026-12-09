@@ -164,3 +164,5 @@ No inline colors or fonts. Reuse the existing classes in `client-theme.css`; no 
 - `frontend/app/login/page.tsx`: centered card, SVG icons, footer under the card; no logic change.
 - `frontend/app/login/login.css`: rewritten, tokens from `client-theme.css` (`.login-page`).
 - Verified: `tsc --noEmit` pass; Playwright screenshots at 1440, 768, 390 px; no horizontal scroll; validation state checked.
+- Update: every sign-in page (register, forgot password, OTP, invite, change password, waiting) uses the same card through
+  `frontend/src/components/AuthCard.tsx` and `frontend/app/auth-centered.css`. Screenshots at 1440/768/390 px: no horizontal scroll.

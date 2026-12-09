@@ -21,8 +21,8 @@
  */
 
 .client-app-shell,
-.login-page {
-  /* Tokens (also used by the login page, T116b) */
+.auth-centered {
+  /* Tokens (also used by the sign-in pages, T116b, see auth-centered.css) */
   --client-primary: #8466e7;
   --client-primary-hover: #7556d9;
   --client-primary-active: #6247c4;

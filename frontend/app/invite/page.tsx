@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { AuthArtwork } from '../../src/components/AuthArtwork';
 
 type InvitationInfo = {
   invitation_id: string;
@@ -102,187 +102,177 @@ export default function InvitePage() {
   const roleLabel = invitation?.role === 'administrator' ? 'Administrator' : 'Client';
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
-          </div>
+    <main className="auth-page auth-centered">
+      <AuthCard>
+        <div className="login-form">
+          {state === 'loading' && (
+            <>
+              <header>
+                <h1>Verifying invitation</h1>
+                <p>Please wait...</p>
+              </header>
+              <p className="trouble">Checking your invitation link...</p>
+            </>
+          )}
 
-          <div className="login-form">
-            {state === 'loading' && (
-              <>
-                <header>
-                  <h1>Verifying invitation</h1>
-                  <p>Please wait...</p>
-                </header>
-                <p className="trouble">Checking your invitation link...</p>
-              </>
-            )}
+          {state === 'error' && (
+            <>
+              <header>
+                <h1>Invitation unavailable</h1>
+              </header>
+              <p className="trouble" role="alert">{errorMessage}</p>
+              {errorCode === 'expired' && (
+                <p className="auth-link">Ask your administrator to resend the invitation.</p>
+              )}
+              {errorCode === 'revoked' && (
+                <p className="auth-link">This invitation was cancelled. Contact your administrator for a new one.</p>
+              )}
+              {errorCode === 'consumed' && (
+                <p className="auth-link">
+                  This invitation was already used. <Link href="/login">Sign in</Link> or contact your administrator.
+                </p>
+              )}
+              {!errorCode && (
+                <p className="auth-link"><Link href="/login">Return to login</Link></p>
+              )}
+            </>
+          )}
 
-            {state === 'error' && (
-              <>
-                <header>
-                  <h1>Invitation unavailable</h1>
-                </header>
-                <p className="trouble" role="alert">{errorMessage}</p>
-                {errorCode === 'expired' && (
-                  <p className="auth-link">Ask your administrator to resend the invitation.</p>
-                )}
-                {errorCode === 'revoked' && (
-                  <p className="auth-link">This invitation was cancelled. Contact your administrator for a new one.</p>
-                )}
-                {errorCode === 'consumed' && (
-                  <p className="auth-link">
-                    This invitation was already used. <Link href="/login">Sign in</Link> or contact your administrator.
-                  </p>
-                )}
-                {!errorCode && (
-                  <p className="auth-link"><Link href="/login">Return to login</Link></p>
-                )}
-              </>
-            )}
+          {state === 'valid' && invitation && (
+            <>
+              <header>
+                <h1>Accept invitation</h1>
+                <p>Set your password to activate your account.</p>
+              </header>
 
-            {state === 'valid' && invitation && (
-              <>
-                <header>
-                  <h1>Accept invitation</h1>
-                  <p>Set your password to activate your account.</p>
-                </header>
+              <form onSubmit={(e) => void submit(e)} noValidate>
+                <div className="form-group">
+                  <label htmlFor="inv-email">Email</label>
+                  <input
+                    id="inv-email"
+                    type="email"
+                    value={invitation.email}
+                    readOnly
+                    className="input-readonly"
+                    aria-describedby="inv-role-info"
+                  />
+                </div>
 
-                <form onSubmit={(e) => void submit(e)} noValidate>
-                  <div className="form-group">
-                    <label htmlFor="inv-email">Email</label>
+                <div className="form-group">
+                  <label htmlFor="inv-role">Role</label>
+                  <input
+                    id="inv-role"
+                    type="text"
+                    value={roleLabel + (invitation.client_name ? ` — ${invitation.client_name}` : '')}
+                    readOnly
+                    className="input-readonly"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="inv-devices">Maximum allowed devices</label>
+                  <input
+                    id="inv-devices"
+                    type="text"
+                    value={invitation.max_devices}
+                    readOnly
+                    className="input-readonly"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="inv-name">Full name <em>*</em></label>
+                  <input
+                    id="inv-name"
+                    type="text"
+                    autoFocus
+                    required
+                    minLength={2}
+                    maxLength={200}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Your full name"
+                    disabled={busy}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="inv-password">Password <em>*</em></label>
+                  <div className="password-field">
                     <input
-                      id="inv-email"
-                      type="email"
-                      value={invitation.email}
-                      readOnly
-                      className="input-readonly"
-                      aria-describedby="inv-role-info"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="inv-role">Role</label>
-                    <input
-                      id="inv-role"
-                      type="text"
-                      value={roleLabel + (invitation.client_name ? ` — ${invitation.client_name}` : '')}
-                      readOnly
-                      className="input-readonly"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="inv-devices">Maximum allowed devices</label>
-                    <input
-                      id="inv-devices"
-                      type="text"
-                      value={invitation.max_devices}
-                      readOnly
-                      className="input-readonly"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="inv-name">Full name <em>*</em></label>
-                    <input
-                      id="inv-name"
-                      type="text"
-                      autoFocus
-                      required
-                      minLength={2}
-                      maxLength={200}
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your full name"
-                      disabled={busy}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="inv-password">Password <em>*</em></label>
-                    <div className="password-field">
-                      <input
-                        id="inv-password"
-                        type={showPw ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Choose a password"
-                        disabled={busy}
-                        autoComplete="new-password"
-                      />
-                      <button
-                        type="button"
-                        className="pw-toggle"
-                        onClick={() => setShowPw((v) => !v)}
-                        aria-label={showPw ? 'Hide password' : 'Show password'}
-                      >
-                        {showPw ? 'Hide' : 'Show'}
-                      </button>
-                    </div>
-                    {password && (
-                      <ul className="strength-list" aria-live="polite">
-                        <li className={strengthChecks[0] ? 'met' : ''}>At least 8 characters</li>
-                        <li className={strengthChecks[1] ? 'met' : ''}>Letters, numbers, and a symbol</li>
-                      </ul>
-                    )}
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="inv-confirm">Confirm password <em>*</em></label>
-                    <input
-                      id="inv-confirm"
+                      id="inv-password"
                       type={showPw ? 'text' : 'password'}
                       required
-                      value={confirm}
-                      onChange={(e) => setConfirm(e.target.value)}
-                      placeholder="Repeat your password"
+                      minLength={8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Choose a password"
                       disabled={busy}
                       autoComplete="new-password"
                     />
+                    <button
+                      type="button"
+                      className="pw-toggle"
+                      onClick={() => setShowPw((v) => !v)}
+                      aria-label={showPw ? 'Hide password' : 'Show password'}
+                    >
+                      {showPw ? 'Hide' : 'Show'}
+                    </button>
                   </div>
-
-                  {fieldError && (
-                    <p className="trouble" role="alert">{fieldError}</p>
+                  {password && (
+                    <ul className="strength-list" aria-live="polite">
+                      <li className={strengthChecks[0] ? 'met' : ''}>At least 8 characters</li>
+                      <li className={strengthChecks[1] ? 'met' : ''}>Letters, numbers, and a symbol</li>
+                    </ul>
                   )}
+                </div>
 
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={busy || !fullName.trim() || !password || !confirm}
-                  >
-                    {busy ? 'Creating account...' : 'Activate account'}
-                  </button>
-                </form>
-              </>
-            )}
+                <div className="form-group">
+                  <label htmlFor="inv-confirm">Confirm password <em>*</em></label>
+                  <input
+                    id="inv-confirm"
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    placeholder="Repeat your password"
+                    disabled={busy}
+                    autoComplete="new-password"
+                  />
+                </div>
 
-            {state === 'done' && (
-              <>
-                <header>
-                  <h1>Account activated</h1>
-                </header>
-                <p className="trouble" style={{ color: 'inherit' }}>
-                  Your account has been created and is ready to use.
-                </p>
-                <p className="auth-link">
-                  <Link href="/login" className="primary-button" style={{ display: 'inline-block', marginTop: '1rem' }}>
-                    Sign in
-                  </Link>
-                </p>
-              </>
-            )}
-          </div>
+                {fieldError && (
+                  <p className="trouble" role="alert">{fieldError}</p>
+                )}
 
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={busy || !fullName.trim() || !password || !confirm}
+                >
+                  {busy ? 'Creating account...' : 'Activate account'}
+                </button>
+              </form>
+            </>
+          )}
+
+          {state === 'done' && (
+            <>
+              <header>
+                <h1>Account activated</h1>
+              </header>
+              <p className="trouble" style={{ color: 'inherit' }}>
+                Your account has been created and is ready to use.
+              </p>
+              <p className="auth-link">
+                <Link href="/login" className="primary-button" style={{ display: 'inline-block', marginTop: '1rem' }}>
+                  Sign in
+                </Link>
+              </p>
+            </>
+          )}
         </div>
-        <AuthArtwork />
-      </section>
+      </AuthCard>
     </main>
   );
 }

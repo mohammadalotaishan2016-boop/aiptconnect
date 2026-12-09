@@ -1,6 +1,6 @@
 'use client';
-import { AuthArtwork } from '../../src/components/AuthArtwork';
 import Link from 'next/link';
+import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
@@ -387,92 +387,82 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="auth-page register-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
+    <main className="auth-page auth-centered register-page">
+      <AuthCard>
+        <form className="login-form register-form" onSubmit={submit} noValidate>
+          <header>
+            <h1>Create Your Account</h1>
+            <p>Join AIP&T to manage your intellectual property with confidence.</p>
+          </header>
+
+          <div className="registration-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={kind === 'new_company'} className={kind === 'new_company' ? 'active' : ''} onClick={() => choose('new_company')}>New Client</button>
+            <button type="button" role="tab" aria-selected={kind === 'existing_company'} className={kind === 'existing_company' ? 'active' : ''} onClick={() => choose('existing_company')}>Existing Client</button>
           </div>
 
-          <form className="login-form register-form" onSubmit={submit} noValidate>
-            <header>
-              <h1>Create Your Account</h1>
-              <p>Join AIP&T to manage your intellectual property with confidence.</p>
-            </header>
-
-            <div className="registration-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={kind === 'new_company'} className={kind === 'new_company' ? 'active' : ''} onClick={() => choose('new_company')}>New Client</button>
-              <button type="button" role="tab" aria-selected={kind === 'existing_company'} className={kind === 'existing_company' ? 'active' : ''} onClick={() => choose('existing_company')}>Existing Client</button>
+          {verified && (
+            <div className="company-verified" role="status">
+              <b>{verified.company_name}</b> verified. Continue as Client #{verified.assigned_id}.
             </div>
+          )}
 
-            {verified && (
-              <div className="company-verified" role="status">
-                <b>{verified.company_name}</b> verified. Continue as Client #{verified.assigned_id}.
-              </div>
-            )}
+          <Field label="Full Name" error={fieldErrors.fullName}>
+            <input placeholder="Enter your full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+          </Field>
 
-            <Field label="Full Name" error={fieldErrors.fullName}>
-              <input placeholder="Enter your full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
-            </Field>
+          <Field label="Company Name" error={fieldErrors.companyName}>
+            <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} required />
+          </Field>
 
-            <Field label="Company Name" error={fieldErrors.companyName}>
-              <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} required />
-            </Field>
+          <Field label="Email Address" error={fieldErrors.email}>
+            <input type="email" placeholder="you@company.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={kind === 'existing_company' && Boolean(verified)} required />
+          </Field>
 
-            <Field label="Email Address" error={fieldErrors.email}>
-              <input type="email" placeholder="you@company.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={kind === 'existing_company' && Boolean(verified)} required />
-            </Field>
+          <label className="register-field">
+            <span>Phone Number <em>*</em></span>
+            <div className="field phone-field">
+              <DialCodePicker value={dialCode} onChange={handleDialCodeChange} />
+              <input
+                type="tel"
+                placeholder="50 123 4567"
+                autoComplete="tel-national"
+                value={localPhone}
+                onChange={(e) => setLocalPhone(e.target.value)}
+                required
+              />
+            </div>
+            {fieldErrors.localPhone && <span className="field-error">{fieldErrors.localPhone}</span>}
+          </label>
 
-            <label className="register-field">
-              <span>Phone Number <em>*</em></span>
-              <div className="field phone-field">
-                <DialCodePicker value={dialCode} onChange={handleDialCodeChange} />
-                <input
-                  type="tel"
-                  placeholder="50 123 4567"
-                  autoComplete="tel-national"
-                  value={localPhone}
-                  onChange={(e) => setLocalPhone(e.target.value)}
-                  required
-                />
-              </div>
-              {fieldErrors.localPhone && <span className="field-error">{fieldErrors.localPhone}</span>}
-            </label>
-
-            <label className="register-field">
-              <span>Country <em>*</em></span>
-              <div className="field">
-                <CountrySelect value={countryIso2} onChange={handleCountryChange} />
-              </div>
-              {fieldErrors.country && <span className="field-error">{fieldErrors.country}</span>}
-            </label>
-
-            <Field label="Address" error={fieldErrors.address}>
-              <textarea placeholder="Enter your full address (street, building, city, postal code)" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} required />
-            </Field>
-            <small className="address-help">Include street, building, city and postal code.</small>
-
-            <label>Password <em>*</em></label>
+          <label className="register-field">
+            <span>Country <em>*</em></span>
             <div className="field">
-              <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
-              <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
+              <CountrySelect value={countryIso2} onChange={handleCountryChange} />
             </div>
-            <ul className="password-rules">
-              <li className={checks[0] ? 'pass' : ''}>At least 8 characters</li>
-              <li className={checks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
-              <li className={checks[2] ? 'pass' : ''}>Does not contain your name or email</li>
-            </ul>
+            {fieldErrors.country && <span className="field-error">{fieldErrors.country}</span>}
+          </label>
 
-            <button className="primary-button" disabled={busy}>{busy ? 'Creating account...' : 'Create Account'}</button>
-            {formError && <p className="trouble" role="alert">{formError}</p>}
-            <p className="auth-link">Already have an account? <Link href="/login">Login</Link></p>
-          </form>
+          <Field label="Address" error={fieldErrors.address}>
+            <textarea placeholder="Enter your full address (street, building, city, postal code)" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} required />
+          </Field>
+          <small className="address-help">Include street, building, city and postal code.</small>
 
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
-        </div>
-        <AuthArtwork />
-      </section>
+          <label>Password <em>*</em></label>
+          <div className="field">
+            <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
+            <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
+          </div>
+          <ul className="password-rules">
+            <li className={checks[0] ? 'pass' : ''}>At least 8 characters</li>
+            <li className={checks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
+            <li className={checks[2] ? 'pass' : ''}>Does not contain your name or email</li>
+          </ul>
+
+          <button className="primary-button" disabled={busy}>{busy ? 'Creating account...' : 'Create Account'}</button>
+          {formError && <p className="trouble" role="alert">{formError}</p>}
+          <p className="auth-link">Already have an account? <Link href="/login">Login</Link></p>
+        </form>
+      </AuthCard>
 
       {verifyOpen && (
         <div className="company-verify-backdrop">

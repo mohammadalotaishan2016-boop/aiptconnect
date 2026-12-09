@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthCard } from '../../../src/components/AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AuthArtwork } from '../../../src/components/AuthArtwork';
 import { getSupabaseBrowserClient } from '../../../src/lib/supabase/browser';
 
 export default function RecoveryOtpPage() {
@@ -56,54 +56,44 @@ export default function RecoveryOtpPage() {
   };
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
+    <main className="auth-page auth-centered">
+      <AuthCard>
+        <form className="otp-form" onSubmit={submit}>
+          <header>
+            <h1>Verify your email</h1>
+            <p>Enter the six-digit code sent to</p>
+            <b>{email}</b>
+          </header>
+
+          <div className="otp-boxes">
+            {digits.map((digit, index) => (
+              <input
+                key={index}
+                ref={(element) => { inputs.current[index] = element; }}
+                value={digit}
+                inputMode="numeric"
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                aria-label={`Verification digit ${index + 1}`}
+                onChange={(event) => update(index, event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Backspace' && !digits[index] && index > 0)
+                    inputs.current[index - 1]?.focus();
+                }}
+              />
+            ))}
           </div>
 
-          <form className="otp-form" onSubmit={submit}>
-            <header>
-              <h1>Verify your email</h1>
-              <p>Enter the six-digit code sent to</p>
-              <b>{email}</b>
-            </header>
+          {error && <p className="trouble" role="alert">{error}</p>}
 
-            <div className="otp-boxes">
-              {digits.map((digit, index) => (
-                <input
-                  key={index}
-                  ref={(element) => { inputs.current[index] = element; }}
-                  value={digit}
-                  inputMode="numeric"
-                  autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                  aria-label={`Verification digit ${index + 1}`}
-                  onChange={(event) => update(index, event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Backspace' && !digits[index] && index > 0)
-                      inputs.current[index - 1]?.focus();
-                  }}
-                />
-              ))}
-            </div>
+          <button className="primary-button" disabled={busy}>
+            {busy ? 'Verifying…' : 'Verify code'}
+          </button>
 
-            {error && <p className="trouble" role="alert">{error}</p>}
-
-            <button className="primary-button" disabled={busy}>
-              {busy ? 'Verifying…' : 'Verify code'}
-            </button>
-
-            <p className="access">
-              <Link href="/forgot-password">Use a different email</Link>
-            </p>
-          </form>
-
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
-        </div>
-        <AuthArtwork />
-      </section>
+          <p className="access">
+            <Link href="/forgot-password">Use a different email</Link>
+          </p>
+        </form>
+      </AuthCard>
     </main>
   );
 }

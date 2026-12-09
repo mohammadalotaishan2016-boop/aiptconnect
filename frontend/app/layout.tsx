@@ -30,6 +30,7 @@ import './client-reference.css';
 import './admin-reference.css';
 import './spreadsheet.css';
 import './client-theme.css';
+import './auth-centered.css';
 import AdminAppShell from '../src/components/AdminAppShell';
 import Providers from '../src/components/Providers';
 

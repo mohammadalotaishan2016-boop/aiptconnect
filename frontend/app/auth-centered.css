@@ -1,0 +1,54 @@
+/* Sign-in pages (T116b): login, register, forgot password, OTP, invite, change password, waiting.
+   Markup: src/components/AuthCard.tsx. Tokens: client-theme.css (.auth-centered). Template: frontend/UI/login_redesign.png. */
+.auth-page.auth-centered{display:flex;min-height:100dvh;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:40px 16px;background:var(--client-page-bg);color:var(--client-text);font-family:var(--client-font)}
+.auth-centered .auth-centered-card{box-sizing:border-box;display:flex;width:100%;max-width:480px;flex-direction:column;align-items:center;padding:44px 40px 32px;border:1px solid var(--client-primary-border);border-radius:16px;background:var(--client-surface);box-shadow:0 12px 40px var(--client-shadow)}
+.auth-centered.register-page .auth-centered-card{max-width:640px}
+.auth-centered .auth-centered-logo{display:block;width:220px;max-width:100%;height:auto}
+.auth-centered :is(.login-form,.otp-form){width:100%;margin:28px 0 0}
+.auth-centered :is(.login-form,.otp-form) header{margin:0 0 28px;text-align:center}
+.auth-centered :is(.login-form,.otp-form) h1{margin:0 0 10px;color:var(--client-text);font-size:28px;font-weight:700;letter-spacing:0}
+.auth-centered :is(.login-form,.otp-form) :is(header p,header b){margin:0;color:var(--client-text);font-size:15px;opacity:.75}
+.auth-centered :is(.login-form,.otp-form) label{color:var(--client-text);font-size:14px;font-weight:700}
+.auth-centered .login-form>label{display:block;margin:0 0 8px}
+.auth-centered label em{color:#e8261b;font-style:normal}
+.auth-centered .field{box-sizing:border-box;display:flex;min-height:46px;align-items:center;gap:10px;margin:0 0 20px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface)}
+.auth-centered .field:focus-within{border-color:var(--client-primary);box-shadow:0 0 0 3px var(--client-primary-focus)}
+.auth-centered .field.invalid{margin-bottom:10px;border-color:#e8261b;background:#fff5f5}
+.auth-centered .field-icon{display:grid;width:20px;flex:none;place-items:center;color:var(--client-text);opacity:.6}
+.auth-centered :is(.field-icon,.eye) svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.auth-centered .invalid .field-icon{color:#e8261b;opacity:1}
+.auth-centered .field :is(input,select,textarea){min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--client-text);font:15px var(--client-font)}
+.auth-centered :is(input,textarea)::placeholder{color:var(--client-text);opacity:.5}
+.auth-centered .form-group :is(input,select,textarea),.auth-centered .input-readonly{box-sizing:border-box;width:100%;min-height:46px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface);color:var(--client-text);font:15px var(--client-font)}
+.auth-centered .input-readonly{display:flex;align-items:center;background:var(--client-primary-soft)}
+.auth-centered .form-group :is(input,select,textarea):focus{border-color:var(--client-primary);outline:0;box-shadow:0 0 0 3px var(--client-primary-focus)}
+.auth-centered .eye{display:grid;width:30px;height:30px;flex:none;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:var(--client-text);opacity:.65;cursor:pointer}
+.auth-centered .eye:hover{background:var(--client-primary-soft);opacity:1}
+.auth-centered .validation{margin:0 0 18px;font-size:13px;line-height:1.5}
+.auth-centered .form-options{display:flex;justify-content:space-between;align-items:center;margin:-8px 0 20px;font-size:14px}
+.auth-centered :is(.form-options,.auth-link,.access,.otp-form,.login-form) a{color:var(--client-primary-active)!important;font-weight:700;text-decoration:none}
+.auth-centered a:hover{text-decoration:underline}
+.auth-centered .primary-button{width:100%;height:48px;border:0;border-radius:8px;background:var(--client-primary)!important;color:var(--client-on-primary);font:700 16px var(--client-font);box-shadow:none!important;cursor:pointer}
+.auth-centered .primary-button:hover:not(:disabled){background:var(--client-primary-hover)!important}
+.auth-centered .primary-button:disabled{opacity:.65;cursor:wait}
+.auth-centered :is(a,button,input,select,textarea):focus-visible{outline:2px solid var(--client-primary-active);outline-offset:2px}
+.auth-centered .trouble{margin:16px 0 0;color:var(--client-text);font-size:14px;text-align:center}
+.auth-centered .trouble.login-success{color:var(--client-primary-active)}
+.auth-centered :is(.auth-link,.access){margin:22px 0 0;color:var(--client-text);font-size:15px;text-align:center}
+.auth-centered .otp-boxes{gap:10px;margin-bottom:24px}
+.auth-centered .otp-boxes input{border:1px solid var(--client-primary-border);border-radius:8px;color:var(--client-text);font:700 22px var(--client-font)}
+.auth-centered .otp-boxes input:focus{border-color:var(--client-primary);background:var(--client-primary-soft);box-shadow:0 0 0 3px var(--client-primary-focus)}
+.auth-centered .auth-centered-footer{color:var(--client-text);font-size:13px;opacity:.7}
+@media(max-width:520px){.auth-page.auth-centered{justify-content:flex-start;gap:20px;padding:24px 16px}.auth-centered .auth-centered-card{padding:32px 20px 24px;border-radius:12px}.auth-centered .auth-centered-logo{width:180px}.auth-centered :is(.login-form,.otp-form) h1{font-size:24px}.auth-centered .otp-boxes{gap:6px}}
+.auth-centered.register-page .field{margin:0;padding:8px 12px}
+.auth-centered.register-page .phone-field{padding:0}
+.auth-centered :is(button,input,select,textarea){font-family:var(--client-font)}
+.auth-centered .field :is(input,select,textarea):focus-visible{outline:0}
+.auth-centered .registration-tabs{border-color:var(--client-primary-border);background:var(--client-primary-soft)}
+.auth-centered .registration-tabs button{color:var(--client-text);font-size:14px}
+.auth-centered .registration-tabs button.active{background:var(--client-primary);color:var(--client-on-primary);box-shadow:none}
+.auth-centered .picker-trigger{color:var(--client-text);font:14px var(--client-font)}
+.auth-centered .picker-trigger:focus-visible{outline:2px solid var(--client-primary-active)}
+.auth-centered .password-rules li::before{content:'\2713'}
+.auth-centered .password-rules li.pass::before{background:var(--client-primary)}
+.auth-centered .waiting-timer{color:var(--client-primary-active);font-weight:700}

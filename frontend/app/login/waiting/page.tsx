@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { AuthCard } from '../../../src/components/AuthCard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../../../src/lib/supabase/browser';
 import { getRoleDestination } from '../../../src/lib/auth/role-routing';
@@ -85,81 +86,72 @@ function WaitingContent() {
   const seconds = secondsLeft % 60;
 
   return (
-    <main className="auth-page login-reference-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
-          </div>
+    <main className="auth-page auth-centered">
+      <AuthCard>
+        <div className="otp-form" style={{ textAlign: 'center' }}>
+          {status === 'waiting' && (
+            <>
+              <div className="approval-modal-icon" style={{ fontSize: '2.5rem' }}>📱</div>
+              <h2>Waiting for approval</h2>
+              <p>
+                You are already signed in on another device. An approval
+                request has been sent to that device.
+              </p>
+              <p className="waiting-timer">
+                Time remaining: {minutes}:{String(seconds).padStart(2, '0')}
+              </p>
+              <p className="trouble">
+                Keep this page open. It will update automatically once
+                approved or denied.
+              </p>
+            </>
+          )}
 
-          <div className="otp-form" style={{ textAlign: 'center' }}>
-            {status === 'waiting' && (
-              <>
-                <div className="approval-modal-icon" style={{ fontSize: '2.5rem' }}>📱</div>
-                <h2>Waiting for approval</h2>
-                <p>
-                  You are already signed in on another device. An approval
-                  request has been sent to that device.
-                </p>
-                <p style={{ color: '#17a2b8', fontWeight: 'bold' }}>
-                  Time remaining: {minutes}:{String(seconds).padStart(2, '0')}
-                </p>
-                <p className="trouble">
-                  Keep this page open. It will update automatically once
-                  approved or denied.
-                </p>
-              </>
-            )}
+          {status === 'denied' && (
+            <>
+              <div className="approval-modal-icon">✗</div>
+              <h2>Login request denied</h2>
+              <p>
+                The existing device denied your login request.
+              </p>
+              <Link href="/login">
+                <button className="primary-button" type="button">
+                  Back to login
+                </button>
+              </Link>
+            </>
+          )}
 
-            {status === 'denied' && (
-              <>
-                <div className="approval-modal-icon">✗</div>
-                <h2>Login request denied</h2>
-                <p>
-                  The existing device denied your login request.
-                </p>
-                <Link href="/login">
-                  <button className="primary-button" type="button">
-                    Back to login
-                  </button>
-                </Link>
-              </>
-            )}
+          {status === 'expired' && (
+            <>
+              <div className="approval-modal-icon">⌛</div>
+              <h2>Request expired</h2>
+              <p>
+                Your login request was not approved in time. Please try
+                logging in again.
+              </p>
+              <Link href="/login">
+                <button className="primary-button" type="button">
+                  Back to login
+                </button>
+              </Link>
+            </>
+          )}
 
-            {status === 'expired' && (
-              <>
-                <div className="approval-modal-icon">⌛</div>
-                <h2>Request expired</h2>
-                <p>
-                  Your login request was not approved in time. Please try
-                  logging in again.
-                </p>
-                <Link href="/login">
-                  <button className="primary-button" type="button">
-                    Back to login
-                  </button>
-                </Link>
-              </>
-            )}
-
-            {status === 'error' && (
-              <>
-                <div className="approval-modal-icon">!</div>
-                <h2>Something went wrong</h2>
-                <p>Unable to complete the login. Please try again.</p>
-                <Link href="/login">
-                  <button className="primary-button" type="button">
-                    Back to login
-                  </button>
-                </Link>
-              </>
-            )}
-          </div>
-
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
+          {status === 'error' && (
+            <>
+              <div className="approval-modal-icon">!</div>
+              <h2>Something went wrong</h2>
+              <p>Unable to complete the login. Please try again.</p>
+              <Link href="/login">
+                <button className="primary-button" type="button">
+                  Back to login
+                </button>
+              </Link>
+            </>
+          )}
         </div>
-      </section>
+      </AuthCard>
     </main>
   );
 }

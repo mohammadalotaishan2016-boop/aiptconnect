@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { AuthCard } from '../../src/components/AuthCard';
 import { useRouter } from 'next/navigation';
-import { AuthArtwork } from '../../src/components/AuthArtwork';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 
 export default function ChangePasswordPage() {
@@ -94,68 +94,58 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
+    <main className="auth-page auth-centered">
+      <AuthCard>
+        <form className="login-form simple-auth reset-form" onSubmit={submit}>
+          <header>
+            <h1>Create New Password</h1>
+            <p>Please enter a new password. It must be different from your previous password.</p>
+          </header>
+
+          <label htmlFor="new-password">New Password <em>*</em></label>
+          <div className="field">
+            <input
+              id="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              type={shown ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Create a new password"
+            />
+            <button
+              type="button"
+              className="eye"
+              aria-label="Toggle password visibility"
+              onClick={() => setShown(!shown)}
+            >
+              {shown ? 'Hide' : 'Show'}
+            </button>
           </div>
 
-          <form className="login-form simple-auth reset-form" onSubmit={submit}>
-            <header>
-              <h1>Create New Password</h1>
-              <p>Please enter a new password. It must be different from your previous password.</p>
-            </header>
+          <ul className="password-rules">
+            <li className={strengthChecks[0] ? 'pass' : ''}>At least 8 characters</li>
+            <li className={strengthChecks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
+          </ul>
 
-            <label htmlFor="new-password">New Password <em>*</em></label>
-            <div className="field">
-              <input
-                id="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                type={shown ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder="Create a new password"
-              />
-              <button
-                type="button"
-                className="eye"
-                aria-label="Toggle password visibility"
-                onClick={() => setShown(!shown)}
-              >
-                {shown ? 'Hide' : 'Show'}
-              </button>
-            </div>
+          <label htmlFor="confirm-password">Confirm New Password <em>*</em></label>
+          <div className="field">
+            <input
+              id="confirm-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+              type={shown ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Repeat your new password"
+            />
+          </div>
 
-            <ul className="password-rules">
-              <li className={strengthChecks[0] ? 'pass' : ''}>At least 8 characters</li>
-              <li className={strengthChecks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
-            </ul>
+          {error && <p className="trouble" role="alert">{error}</p>}
 
-            <label htmlFor="confirm-password">Confirm New Password <em>*</em></label>
-            <div className="field">
-              <input
-                id="confirm-password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                type={shown ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder="Repeat your new password"
-              />
-            </div>
-
-            {error && <p className="trouble" role="alert">{error}</p>}
-
-            <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? 'Resetting…' : 'Reset Password'}
-            </button>
-          </form>
-
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
-        </div>
-        <AuthArtwork />
-      </section>
+          <button className="primary-button" type="submit" disabled={busy}>
+            {busy ? 'Resetting…' : 'Reset Password'}
+          </button>
+        </form>
+      </AuthCard>
     </main>
   );
 }
