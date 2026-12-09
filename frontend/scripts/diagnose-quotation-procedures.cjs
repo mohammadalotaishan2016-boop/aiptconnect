@@ -26,7 +26,46 @@ async function get(resource) {
   return response.json();
 }
 
+async function rpc(name, args) {
+  const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  if (!response.ok) throw Error(`rpc ${name} -> HTTP ${response.status}`);
+  return response.json();
+}
+
+// --headers: list every workbook sheet and the procedure headers found in its first 4 rows,
+// then the procedure names that reached materialized_fees per tier and category.
+async function headers() {
+  console.log("Project ref:", new URL(url).hostname.split(".")[0]);
+  const ignore = new Set(["procedure", "group", "country", "code", "classes", "officialfeesus", "attorneyfeesus", "totalus", "officialfeesusd", "attorneyfeesusd", "totalusd"]);
+  for (let index = 0; index < 200; index += 1) {
+    const sheet = await rpc("get_workbook_sheet", { sheet_index: index });
+    if (!sheet) break;
+    const found = new Set();
+    for (const [address, raw] of Object.entries(sheet.cells ?? {})) {
+      const match = /^[A-Z]+([1-4])$/i.exec(address);
+      const value = String(raw ?? "").trim();
+      if (match && value && !value.startsWith("=") && !ignore.has(norm(value)) && !/^\d+(\.\d+)?$/.test(value)) found.add(value);
+    }
+    console.log(`#${index} "${sheet.name}": ${[...found].join(" | ") || "(no text headers in rows 1-4)"}`);
+  }
+  const [workbook] = await get("spreadsheet_workbooks?select=revision");
+  const rows = await get(`materialized_fees?select=client_type,category,procedure_name&revision=eq.${workbook.revision}&limit=100000`);
+  const groups = new Map();
+  for (const row of rows) {
+    const group = `${row.client_type ?? "generic"} / ${row.category}`;
+    if (!groups.has(group)) groups.set(group, new Set());
+    groups.get(group).add(row.procedure_name);
+  }
+  console.log(`\nMaterialized procedures (revision ${workbook.revision}):`);
+  for (const [group, names] of [...groups].sort()) console.log(`  ${group}: ${[...names].sort().join(" | ")}`);
+}
+
 (async () => {
+  if (process.argv.includes("--headers")) return headers();
   console.log("Project ref:", new URL(url).hostname.split(".")[0]);
   const [workbook] = await get("spreadsheet_workbooks?select=revision");
   const [country] = await get(`countries?select=id,name&name=eq.${encodeURIComponent(countryName)}&deleted_at=is.null`);

@@ -182,7 +182,7 @@ async function materializeWorkbookFees(db: any, onlyClientType?: string, onlyShe
   }
   const { data: countryRows } = await allRows(() => db.from('countries').select('id,name').is('deleted_at', null).order('name'));
   const { data: procedureRows } = await allRows(() => db.from('procedures').select('id,description,services!inner(service)').is('deleted_at', null).order('id'));
-  const procedures = (procedureRows ?? []).map((item: any) => ({ name: item.description }));
+  const procedures = (procedureRows ?? []).map((item: any) => ({ name: item.description, category: item.services?.service ?? undefined }));
   // When onlyClientType is specified, materialize only that type (for compute-limited environments).
   // 'generic' means null (admin/generic tabs), other values: 'chinese', 'non_chinese', 'direct'.
   const allTypes: (string | null)[] = [null, 'chinese', 'non_chinese', 'direct'];
@@ -415,7 +415,8 @@ async function resolveItems(db: any, items: any[], expectedSpreadsheetRevision?:
     const fee = matchingFees[0];
     if (!fee) throw Error(`No matching fee found for ${category}, ${procedureName}, and the selected country.`);
     if (fee.available === false) throw Error(fee.issue || `No pricing is available for ${category}, ${procedureName}, and the selected country.`);
-    if (!procedureByKey.has(`${category}|${procedureName}`)) throw Error('The selected procedure does not belong to the selected service.');
+    // The fee row above (same category) is what ties the procedure to the service; workbook-only
+    // procedures have no catalog row and therefore no requirements.
     let pricing = fee;
     const quantity = Number(item.quantity ?? 1);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) throw Error('Quantity must be a whole number between 1 and 1000.');

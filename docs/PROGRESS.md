@@ -1070,3 +1070,41 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
     The empty list shows "Loading procedures…" or "Select a country first." when those apply.
   - **Decisions pending:** make Renewal client-visible? Rename the catalog procedures or the workbook headers so that
     Recordal of Assignment and Change of Name or Address match? A workbook re-save is needed afterwards to rebuild fees.
+
+## T15c — Procedures come from the fee workbook (branch `task/t15c-dynamic-procedures`, 2026-12-09)
+- **Decision (user):** the spreadsheet is the source of truth. The Procedure list shows the workbook procedures for the
+  selected service, country and pricing tier (Chinese / Non Chinese), even without a catalog row or catalog visibility.
+- **Audit (production, revision 62):**
+  - The saved workbook has only 6 sheets: Trademark, Patent and the Up to 3 / Up to 5 / Multi-class sheets for Chinese,
+    and Trademark for Non Chinese.
+  - The Non Chinese Patent, Design and Copyright tabs shown in the editor were not saved, probably because of the
+    "Failed to fetch" error.
+- **Changed:**
+  - `_shared/spreadsheet-fees.ts`: a header uses the catalog spelling only when a procedure of the **same service**
+    matches; otherwise the header text is kept. This fixes the cross-service "last match wins" bug.
+  - `quotations/index.ts`:
+    - The fee rebuild passes each procedure's service.
+    - The save step no longer requires a catalog row; the same-category fee row ties the procedure to the service.
+      Workbook-only procedures have no requirements.
+  - `quotations/page.tsx`:
+    - Procedure options are the priced fee rows of the selected country, tier and service, read from `fee_lookup`.
+    - Procedure is disabled until a country is chosen. A country change clears the selection; a tier or client change
+      drops procedures that are no longer priced.
+    - Loading, empty and error states, with Retry on the error.
+    - Only missing cache keys are fetched, results are merged, and stale responses are ignored.
+  - `spreadsheet-fees.test.ts`: 2 new tests. `scripts/diagnose-quotation-procedures.cjs`: new `--headers` mode.
+- **Dry run of the new parser on the saved workbook (read-only):**
+  - Trademark, Chinese and Non Chinese: Registration, Search, Renewal, Recordal of Assignment, Change of Name or Address
+    (176–177 countries).
+  - Patent, Chinese: 26 procedures across 16 countries. Before this change, Patent produced no fee rows.
+  - Non Chinese: no class-rate sheets are saved.
+- **Tests:**
+  - `tsc` clean. `npm run build` passed.
+  - Quotation list, validity and verification regressions pass.
+  - Parser checks (2 old tests + 2 new) were replayed in Node and pass. Deno is not installed here.
+- **To go live:**
+  1. `npx supabase login`, then `npx supabase functions deploy quotations --project-ref davupzevvsngppcrynoj`.
+  2. Open the spreadsheet, check that all Chinese and Non Chinese tabs are present, and press "Update Database".
+     This saves the missing tabs and rebuilds the fee data with the new parser.
+  - Until then the list shows only the procedures already in the fee data (Registration, Search, Renewal). With the old
+    function, a client cannot save Renewal ("does not belong to the selected service").

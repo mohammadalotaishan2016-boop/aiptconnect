@@ -59,3 +59,26 @@ Deno.test('parseSpreadsheetPricing maps Design Filing rates to the application p
     ['Design', 'New Design Application', 400, true],
   ]);
 });
+
+const trademarkSheet = (header: string) => ({
+  sheets: [{
+    name: 'Trademark(Chinese)',
+    cells: {
+      A1: 'PROCEDURE', B1: 'UNITED STATES', C1: 'UNITED STATES', D1: 'UNITED STATES',
+      B3: 'Official Fees (US$)', C3: 'Attorney Fees (US$)', D3: 'TOTAL (US$)',
+      A5: header, B5: '100', C5: '200', D5: '300',
+    },
+  }],
+});
+
+Deno.test('parseSpreadsheetPricing keeps workbook procedure headers that have no catalog match in the same service', () => {
+  const pricing = parseSpreadsheetPricing(trademarkSheet('Change of Name or Address'), [{ id: 'us', name: 'United States' }],
+    [{ name: 'change of name or address', category: 'Patent' }], 'chinese');
+  assertEquals(pricing.fees.map((fee) => fee.procedure_name), ['Change of Name or Address']);
+});
+
+Deno.test('parseSpreadsheetPricing uses the catalog spelling of a same-service procedure', () => {
+  const pricing = parseSpreadsheetPricing(trademarkSheet('search'), [{ id: 'us', name: 'United States' }],
+    [{ name: 'Search', category: 'Trademark' }], 'chinese');
+  assertEquals(pricing.fees.map((fee) => fee.procedure_name), ['Search']);
+});

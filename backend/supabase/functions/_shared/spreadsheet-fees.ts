@@ -2,7 +2,8 @@ import { canonicalCountry, importClassesSheet, importSheet } from '../sync-fees/
 import type { ClassRate } from './quotation-class-pricing.ts';
 
 type Country = { id: string; name: string };
-type Procedure = { name: string };
+// category = the procedure's service; without it a procedure matches any sheet.
+type Procedure = { name: string; category?: string };
 type WorkbookSheet = { name: string; cells: Record<string, unknown> };
 
 export type SpreadsheetFee = {
@@ -183,17 +184,27 @@ function classTypeForSheet(value: string) {
   return null;
 }
 
+function procedureKey(category: string, name: string) {
+  return `${category}|${normalized(name)}`;
+}
+
+/**
+ * The workbook header is the procedure. When the catalog has a procedure with the same name for this
+ * service, its exact spelling is used (so requirements link up); otherwise the header text is kept.
+ */
 function procedureNameForSheet(category: string, name: string, procedures: Map<string, string>): string | undefined {
+  const catalogName = (value: string) => procedures.get(procedureKey(category, value)) ?? procedures.get(procedureKey('*', value));
   if (normalized(name) === 'filing') {
     const applicationName = category === 'Patent'
       ? 'new patent application'
       : category === 'Design'
         ? 'new design application'
         : '';
-    const applicationProcedure = applicationName ? procedures.get(normalized(applicationName)) : undefined;
+    const applicationProcedure = applicationName ? catalogName(applicationName) : undefined;
     if (applicationProcedure) return applicationProcedure;
   }
-  return procedures.get(normalized(name));
+  const header = name.replace(/\s+/g, ' ').trim();
+  return catalogName(header) ?? (header || undefined);
 }
 
 function validPrice(official: number | undefined, attorney: number | undefined, total: number | undefined, currency: string | undefined) {
@@ -215,7 +226,7 @@ export function parseSpreadsheetPricing(workbook: unknown, countries: Country[],
     throw new Error('The saved fee workbook is invalid.');
   }
   const countryByName = new Map(countries.map(country => [normalized(canonicalCountry(country.name)), country.id]));
-  const procedureByName = new Map(procedures.map(procedure => [normalized(procedure.name), procedure.name]));
+  const procedureByName = new Map(procedures.map(procedure => [procedureKey(procedure.category ?? '*', procedure.name), procedure.name]));
   const sheets = workbook.sheets as WorkbookSheet[];
   const fees: SpreadsheetFee[] = [];
   const class_rates: ClassRate[] = [];
