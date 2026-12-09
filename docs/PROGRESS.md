@@ -1159,3 +1159,9 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Tests:** `tsc` clean, `npm run build` passed.
 - **Also from this session:** the T15c `quotations` deploy was done by the user (not verifiable from here: CLI not logged in).
 - **Next:** press "Update Database" on localhost; verify Recordal of Assignment / Change of Name or Address fee rows.
+- **Result (2026-12-09 13:11 UTC, revision 63):** after a manual "Update Database" on localhost, Recordal of Assignment and
+  Change of Name or Address have USD fees in 174 countries for both Chinese and Non Chinese (Afghanistan: all 5 Trademark
+  procedures priced).
+- **Open:** Patent (Chinese) still materializes only 3 procedures (T15c parser predicts 26 across 16 countries), so the
+  T15c `quotations` deploy may not be on `davupzevvsngppcrynoj`; check the Edge Functions page, redeploy if needed, then
+  "Update Database" again. 174 vs 175–176 countries in the dry run is not investigated yet.
