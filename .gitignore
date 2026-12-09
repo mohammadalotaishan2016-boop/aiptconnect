@@ -18,6 +18,7 @@ frontend/.next/
 
 # Next.js development output
 frontend/.next-dev/
+frontend/.next-browser-check/
 
 # Next.js build output and cache
 frontend/.next-build/

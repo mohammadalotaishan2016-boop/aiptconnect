@@ -53,6 +53,8 @@ function withQuotationValidity<T extends { status?: string; approved_at?: string
 const aripoCountries = new Set(['botswana', 'cape verde', 'eswatini', 'gambia', 'lesotho', 'liberia', 'malawi', 'mozambique', 'namibia', 'sao tome and principe', 'sao tome & principe', 'uganda', 'zimbabwe']);
 
 // PostgREST caps a single response; every lookup must read all pages in a stable order.
+// `query` must build a NEW query on every call: PostgREST builders mutate in place, so
+// reusing one builder re-appends its .order() columns on each page.
 async function allRows(query: () => any) {
   const rows: any[] = [];
   const size = 500;
@@ -123,11 +125,11 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     const visibleClient = (clients ?? []).find((item: any) => item.id === profile.client_id);
     clientType = visibleClient?.client_type ?? null;
   }
-  let feeQuery = db.from('materialized_fees').select('client_type,country_id,category,procedure_name,available,currency').eq('revision', spreadsheetRevision);
-  if (profile.role === 'client') {
-    feeQuery = clientType ? feeQuery.eq('client_type', clientType) : feeQuery.is('client_type', null);
-  }
-  const { data: availableFees, error: availableFeesError } = await allRows(() => feeQuery.order('country_id').order('category').order('procedure_name'));
+  const { data: availableFees, error: availableFeesError } = await allRows(() => {
+    let query = db.from('materialized_fees').select('client_type,country_id,category,procedure_name,available,currency').eq('revision', spreadsheetRevision);
+    if (profile.role === 'client') query = clientType ? query.eq('client_type', clientType) : query.is('client_type', null);
+    return query.order('country_id').order('category').order('procedure_name');
+  });
   if (availableFeesError) throw availableFeesError;
   const visibleClients = profile.role === 'client'
     ? (clients ?? []).filter((item: any) => item.id === profile.client_id)
@@ -332,15 +334,11 @@ async function loadLookups(db: any, profile: { role: string; client_id?: string 
     clientType = clientRow?.client_type ?? null;
   }
   const revision = lite.spreadsheet_revision;
-  let feesQuery = db.from('materialized_fees').select('id,country_id,category,procedure_name,official_fee,attorney_fee,total_fee,currency,available,issue').eq('revision', revision);
-  feesQuery = clientType ? feesQuery.eq('client_type', clientType) : feesQuery.is('client_type', null);
-  const { data: fees } = await allRows(() => feesQuery.order('id'));
-  let classQuery = db.from('materialized_class_rates').select('country_id,class_type,class_number,official_fee,attorney_fee,total_fee,currency,available,issue').eq('revision', revision);
-  classQuery = clientType ? classQuery.eq('client_type', clientType) : classQuery.is('client_type', null);
-  const { data: classRates } = await allRows(() => classQuery.order('id'));
-  let addonQuery = db.from('materialized_addon_fees').select('country_id,fee_type,procedure_name,official_fee,attorney_fee,total_fee,currency').eq('revision', revision);
-  addonQuery = clientType ? addonQuery.eq('client_type', clientType) : addonQuery.is('client_type', null);
-  const { data: addons } = await allRows(() => addonQuery.order('id'));
+  // A fresh builder per page (see allRows).
+  const forType = (query: any) => clientType ? query.eq('client_type', clientType) : query.is('client_type', null);
+  const { data: fees } = await allRows(() => forType(db.from('materialized_fees').select('id,country_id,category,procedure_name,official_fee,attorney_fee,total_fee,currency,available,issue').eq('revision', revision)).order('id'));
+  const { data: classRates } = await allRows(() => forType(db.from('materialized_class_rates').select('country_id,class_type,class_number,official_fee,attorney_fee,total_fee,currency,available,issue').eq('revision', revision)).order('id'));
+  const { data: addons } = await allRows(() => forType(db.from('materialized_addon_fees').select('country_id,fee_type,procedure_name,official_fee,attorney_fee,total_fee,currency').eq('revision', revision)).order('id'));
   const pricingSheet = profile.role === 'client' ? [] : (await allRows(() => db.from('pricing_sheet').select('id,client_type,item_key,official_fee,attorney_fee,total_fee,currency').order('client_type').order('item_key'))).data ?? [];
   return {
     ...lite,
