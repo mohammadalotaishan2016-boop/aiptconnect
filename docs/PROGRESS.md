@@ -1057,3 +1057,16 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - Live data was not checked (the read-only DB query was blocked). Confirm in the UI that Chinese and Non Chinese clients
     see Registration / Search / Renewal / Recordal of Assignment / Change of Name or Address.
   - If any of these is missing, add it to `procedures` or decide to show workbook names directly.
+- **T15b follow-up (2026-12-09): empty Procedure list validated.** `frontend/scripts/diagnose-quotation-procedures.cjs`
+  (read-only) against production, revision 62, Afghanistan / Trademark / Chinese:
+  - The workbook has fee rows for Registration, Search and Renewal. Catalog: Registration and Search are client-visible,
+    Renewal has `client_visible=false`.
+  - The workbook headers "Recordal of Assignment" and "Change of Name or Address" never become fee rows. The catalog names
+    are "Recording of Assignment" and "Change of Name/Address", so the parser drops them.
+  - Repo logic would show Registration and Search, but the page showed nothing. The deployed `quotations` function is
+    older and does not return `available_fees` (the CLI is not logged in, so the deployed version could not be read).
+    The frontend filtered every procedure against that missing field.
+  - **Fix:** after a country is picked, the procedure list comes from that country's `fee_lookup` (already deployed).
+    The empty list shows "Loading procedures…" or "Select a country first." when those apply.
+  - **Decisions pending:** make Renewal client-visible? Rename the catalog procedures or the workbook headers so that
+    Recordal of Assignment and Change of Name or Address match? A workbook re-save is needed afterwards to rebuild fees.
