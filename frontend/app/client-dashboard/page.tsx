@@ -260,7 +260,7 @@ export default function ClientDashboardPage() {
     {activeTutorial && <div className="client-home-tutorial-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setActiveTutorial(null); }}>
       <section className="client-home-tutorial-dialog" role="dialog" aria-modal="true" aria-labelledby="client-home-tutorial-title">
         <header>
-          <img className="client-home-tutorial-logo" src="/images/aipt-client-logo.svg" alt="AIP&T" />
+          <img className="client-home-tutorial-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" />
           <div className="client-home-tutorial-heading"><span>{uiLabels.tutorial}</span><h2 id="client-home-tutorial-title">{activeTutorial.title}</h2></div>
           <button type="button" onClick={() => setActiveTutorial(null)} aria-label="Close tutorial video">×</button>
         </header>

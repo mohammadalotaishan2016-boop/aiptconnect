@@ -973,3 +973,19 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - Dashboard: footer moved out of the content area, full width under the rail, text `AIP&T All rights reserved` |
     `Technical Support Services` with dividers (4 languages). Dashboard home sits in a rounded light panel with a lavender edge.
   - Login/register re-checked at 1440/768/390 (no horizontal scroll). Dashboard footer/panel not visually checked (needs a client login).
+- **Logo fix (2026-12-09):** user saw an empty white pill with a circle outline in the client header. Cause: the browser was
+  running stale JS with the old white `aipt-client-logo.svg` (white on the new white pill) while the new CSS had loaded.
+  The compiled dev chunk already had `aipt-circles-logo.svg`.
+  - Header pill now clips its content (`overflow:hidden`), so no logo can stick out of it.
+  - Tutorial video dialog on the dashboard now also uses the circles logo in a white pill.
+  - The circles logo is now the only logo in the client dashboard. `aipt-client-logo.svg` is kept, no longer used by client pages.
+  - Rendered header + tutorial header with the real CSS at 1440 and 390 px: logo shows correctly.
+  - User action: hard refresh (Ctrl+Shift+R), or restart `npm run dev` if the old logo still shows.
+
+### Next
+- Visual check of the 8 client pages while logged in (needs Claude in Chrome connected or a local test client account).
+- Then merge `task/client-ui-lavender` (no push to main without approval).
+
+### Open questions
+- Laravel requirements: filter by `approval_status`? Extend query with service and flag? (from L1c)
+- `npm run lint` has no ESLint config (ESLint 9). Add one?
