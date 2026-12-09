@@ -29,12 +29,12 @@
 .countries-topbar p {
   margin: 0;
   font-size: 14px;
-  color: #666;
+  color: var(--client-text,#666);
 }
 
 .countries-topbar b {
   font-weight: 600;
-  color: #333;
+  color: var(--client-text,#333);
   margin: 0 5px;
 }
 
@@ -57,7 +57,7 @@
   height: 40px;
   border-radius: 50%;
   background: linear-gradient(135deg, #667eea 0%, var(--primary-color) 100%);
-  color: white;
+  color: var(--client-on-primary,white);
   font-weight: 600;
   font-size: 14px;
 }
@@ -222,8 +222,8 @@
 }
 
 .fees-tab.active {
-  color: #17a2b8;
-  border-bottom-color: #17a2b8;
+  color: var(--client-text,#17a2b8);
+  border-bottom-color: var(--client-primary,#17a2b8);
   background-color: #f9f9f9;
 }
 

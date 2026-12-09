@@ -152,24 +152,29 @@ export default function ScheduleOfFeesPage() {
       : <main className="poa-page admin-poa-page" aria-busy="true"><p>Verifying administrator access…</p></main>;
   }
 
-  return <main className={`poa-page admin-poa-page schedule-fees-page${clientScheduleView ? ' client-schedule-fees-page' : ''}`}>
-    {clientScheduleView ? <h1 className="client-schedule-fees-heading">Schedule of Fees</h1> : <h1 className="admin-poa-accessible-title">Schedule of Fees</h1>}
-    {clientScheduleView ? <section className="schedule-fees-download-panel" aria-label="Schedule of Fees downloads">
+  return <main className={`poa-page admin-poa-page schedule-fees-page${clientScheduleView ? ' client-schedule-fees-page client-page' : ''}`}>
+    {clientScheduleView ? <div className="client-heading"><div><h1>Schedule of Fees</h1><p>Download the fee schedule for your region.</p></div></div> : <h1 className="admin-poa-accessible-title">Schedule of Fees</h1>}
+    {clientScheduleView ? <section className="client-panel schedule-fees-download-panel" aria-labelledby="schedule-fees-available">
+      <div className="panel-title"><h2 id="schedule-fees-available">Available documents</h2></div>
       {notice && <p className="admin-poa-notice" role="status">{notice}</p>}
       {error && <p className="poa-error" role="alert">{error}</p>}
-      {loading && <p className="schedule-fees-download-status" role="status">Loading available files...</p>}
+      {loading && <div className="schedule-fees-download-actions" role="status" aria-label="Loading available files">{[0, 1, 2].map(index => <div key={index} className="schedule-fees-file-card is-skeleton" aria-hidden="true"><span className="schedule-fees-file-icon" /><span className="schedule-fees-file-text"><strong /><small /></span></div>)}</div>}
       {!loading && !error && <div className="schedule-fees-download-actions">
         {documents.map(item => {
           const extension = item.document_name.split('.').at(-1)?.toLowerCase() ?? '';
           const isSpreadsheet = ['xls', 'xlsx'].includes(extension);
           const isPdf = extension === 'pdf';
-          return <button key={item.key} type="button" className={`schedule-fees-file-button${isSpreadsheet ? ' schedule-fees-file-button-xls' : isPdf ? '' : ' schedule-fees-file-button-other'}`} onClick={() => void download(item)} disabled={Boolean(busyKey)} aria-label={`Download ${item.document_name}`}>
-            {isSpreadsheet ? <svg viewBox="0 0 100 120" aria-hidden="true"><path className="file-page" d="M15 2h53l25 25v89H15z"/><path className="file-fold" d="M68 2v25h25"/><rect className="file-label" x="2" y="21" width="54" height="27" rx="3"/><text x="29" y="40" textAnchor="middle">XLS</text><rect className="sheet-grid" x="29" y="60" width="50" height="34"/><path className="sheet-lines" d="M29 71h50M29 82h50M46 60v34M63 60v34"/><text className="sheet-x" x="34" y="69">x</text></svg> : <svg viewBox="0 0 100 120" aria-hidden="true"><path className="file-page" d="M15 2h53l25 25v89H15z"/><path className="file-fold" d="M68 2v25h25"/><rect className="file-label" x="2" y="21" width="54" height="27" rx="3"/><text x="29" y="40" textAnchor="middle">PDF</text><circle className="download-ring" cx="57" cy="79" r="17"/><path className="download-arrow" d="M57 67v20m-7-7 7 7 7-7"/></svg>}
-            {!isPdf && !isSpreadsheet && <span className="schedule-fees-file-extension">{extension.toUpperCase() || 'FILE'}</span>}
-            <span className="schedule-fees-file-name" title={item.document_name}>{busyKey === item.key ? 'Downloading...' : item.document_name}</span>
-          </button>;
+          const kind = isSpreadsheet ? 'XLS' : isPdf ? 'PDF' : extension.toUpperCase() || 'FILE';
+          const kindLabel = isSpreadsheet ? 'Excel spreadsheet' : isPdf ? 'PDF document' : `${kind} file`;
+          return <article key={item.key} className="schedule-fees-file-card">
+            <span className={`schedule-fees-file-icon${isSpreadsheet ? ' is-xls' : isPdf ? '' : ' is-other'}`} aria-hidden="true">{kind}</span>
+            <span className="schedule-fees-file-text"><strong className="schedule-fees-file-name" title={item.document_name}>{item.document_name}</strong><small>{kindLabel}</small></span>
+            <button type="button" className="client-secondary schedule-fees-file-download" onClick={() => void download(item)} disabled={Boolean(busyKey)} aria-label={`Download ${item.document_name}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>{busyKey === item.key ? 'Downloading...' : 'Download'}
+            </button>
+          </article>;
         })}
-        {!documents.length && <p className="schedule-fees-download-status">No Schedule of Fees files are available.</p>}
+        {!documents.length && <p className="client-empty">No Schedule of Fees files are available.</p>}
       </div>}
     </section> : <section className="poa-results-panel admin-poa-results" aria-label="Manage Schedule of Fees documents">
       <div className="poa-results-toolbar schedule-fees-toolbar">

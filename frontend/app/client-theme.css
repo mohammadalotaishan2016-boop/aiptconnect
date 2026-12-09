@@ -1,0 +1,344 @@
+/*
+ * Client dashboard design system (everything under /client-dashboard).
+ * Scope: .client-app-shell (rendered by ClientShell for every client route).
+ * Primary color lavender #8466E7 (T116a templates in frontend/UI/). Admin pages keep #17a2b8
+ * (src/lib/theme.ts). Text is black, or white on lavender.
+ *
+ * Other client CSS files use `var(--client-*, <old value>)`. Outside this scope the
+ * variables are undefined and the old value applies.
+ *
+ * Reusable classes for client pages (visual reference: Schedule of Fees):
+ *   .client-page            page wrapper
+ *   .client-heading         page title row (h1 + p, optional actions on the right)
+ *   .client-panel           bordered card; .panel-title for its header row
+ *   .client-toolbar         search/filter row above a table
+ *   .client-table-wrap > .client-table   data table (lavender header, bordered cells)
+ *   .client-primary / .client-secondary  buttons
+ *   .client-status          badge / status chip
+ *   .client-modal-backdrop > .client-modal (.client-modal-heading, .client-modal-footer)
+ *   .client-error / .client-empty        error and empty states
+ *   TablePagination (.aipt-pagination)   pagination
+ */
+
+.client-app-shell {
+  /* Tokens */
+  --client-primary: #8466e7;
+  --client-primary-hover: #7556d9;
+  --client-primary-active: #6247c4;
+  --client-primary-border: #c3b5f3;
+  --client-primary-soft: #f1eefa;
+  --client-primary-focus: rgb(132 102 231 / 24%);
+  --client-shadow: rgba(76, 52, 160, .12);
+  --client-text: #000000;
+  --client-on-primary: #ffffff;
+  --client-surface: #ffffff;
+  --client-page-bg: #f8f7fd;
+  --client-font: "Times New Roman", Times, serif;
+  --client-radius: 6px;
+  --client-control-height: 34px;
+  --client-font-size: 14px;
+  --client-font-size-sm: 13px;
+  --client-font-size-xs: 12px;
+
+  /* Existing variables used by shared stylesheets, mapped to the client tokens */
+  --primary-color: var(--client-primary);
+  --primary-color-hover: var(--client-primary-hover);
+  --primary-color-active: var(--client-primary-active);
+  --primary-color-soft: var(--client-primary-soft);
+  --primary-color-border: var(--client-primary-border);
+  --primary-color-focus: var(--client-primary-focus);
+  --pagination-accent: var(--client-primary-active);
+  --dashboard-action-color: var(--client-primary);
+  --client-card-header: var(--client-primary);
+  --home-teal: var(--client-primary);
+  --home-text: var(--client-text);
+  --reference-teal: var(--client-primary);
+  --reference-border: var(--client-primary-border);
+  --reference-ink: var(--client-text);
+
+  font-family: var(--client-font);
+  color: var(--client-text);
+  background: var(--client-surface);
+}
+
+.client-app-shell :is(input, select, textarea, button, table, th, td, label, h1, h2, h3, h4, p, small, span, a) {
+  font-family: var(--client-font);
+}
+
+/* Page and heading */
+.client-app-shell .client-page {
+  box-sizing: border-box;
+  padding: 28px 32px 32px;
+  background: var(--client-page-bg);
+  color: var(--client-text);
+}
+
+.client-app-shell .client-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.client-app-shell .client-heading h1 {
+  margin: 0;
+  color: var(--client-text);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.client-app-shell .client-heading p {
+  margin: 6px 0 0;
+  color: var(--client-text);
+  font-size: var(--client-font-size);
+}
+
+/* Panels */
+.client-app-shell .client-panel {
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--client-primary-border);
+  border-radius: 10px;
+  background: var(--client-surface);
+  box-shadow: none;
+}
+
+.client-app-shell .client-panel .panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.client-app-shell .client-panel .panel-title h2 {
+  margin: 0;
+  color: var(--client-text);
+  font-size: 16px;
+}
+
+/* Inputs, selects, multi-selects, search */
+.client-app-shell .client-main :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select, textarea, .reference-country-filter summary) {
+  box-sizing: border-box;
+  border: 1px solid var(--client-primary-border);
+  border-radius: var(--client-radius);
+  background: var(--client-surface);
+  color: var(--client-text);
+  font-size: var(--client-font-size-sm);
+}
+
+.client-app-shell .client-main :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select) {
+  min-height: var(--client-control-height);
+}
+
+.client-app-shell .client-main :is(input, select, textarea, button, a, summary):focus-visible {
+  outline: 2px solid var(--client-primary-active);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--client-primary-focus);
+}
+
+.client-app-shell .client-main :is(input, textarea)::placeholder {
+  color: var(--client-text);
+  opacity: .55;
+}
+
+.client-app-shell .client-main :is(input[type=checkbox], input[type=radio]) {
+  accent-color: var(--client-primary-active);
+}
+
+.client-app-shell .client-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+/* Buttons */
+.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--client-control-height);
+  padding: 0 14px;
+  border: 1px solid var(--client-primary);
+  border-radius: var(--client-radius);
+  background: var(--client-primary);
+  color: var(--client-on-primary);
+  font-size: var(--client-font-size-sm);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):hover:not(:disabled) {
+  border-color: var(--client-primary-hover);
+  background: var(--client-primary-hover);
+}
+
+.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):active:not(:disabled) {
+  background: var(--client-primary-active);
+}
+
+.client-app-shell :is(.client-secondary, .requirements-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--client-control-height);
+  padding: 0 14px;
+  border: 1px solid var(--client-primary);
+  border-radius: var(--client-radius);
+  background: var(--client-surface);
+  color: var(--client-text);
+  font-size: var(--client-font-size-sm);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.client-app-shell :is(.client-secondary, .requirements-secondary):hover:not(:disabled) {
+  background: var(--client-primary-soft);
+}
+
+.client-app-shell :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary):disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.client-app-shell :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary) svg {
+  color: currentColor;
+}
+
+/* Tables */
+.client-app-shell :is(.client-table-wrap, .reference-table-scroll, .requirement-table-wrapper) {
+  overflow-x: auto;
+}
+
+.client-app-shell :is(.client-table, .reference-table, .schedule-fees-table, .requirement-table, .projects-table) {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--client-text);
+}
+
+.client-app-shell :is(.client-table, .reference-table, .schedule-fees-table, .requirement-table, .projects-table) th {
+  height: 36px;
+  padding: 9px 12px;
+  border: 1px solid var(--client-primary-border);
+  background: var(--client-primary);
+  color: var(--client-on-primary);
+  font-size: var(--client-font-size-xs);
+  font-weight: 700;
+  text-align: left;
+}
+
+.client-app-shell :is(.client-table, .reference-table, .schedule-fees-table, .requirement-table, .projects-table) td {
+  height: 38px;
+  padding: 7px 11px;
+  border: 1px solid var(--client-primary-border);
+  background: var(--client-surface);
+  color: var(--client-text);
+  font-size: var(--client-font-size-sm);
+}
+
+.client-app-shell :is(.client-table, .reference-table, .schedule-fees-table, .requirement-table, .projects-table) tbody tr:hover td {
+  background: var(--client-primary-soft);
+}
+
+.client-app-shell :is(.client-table, .reference-table, .schedule-fees-table, .requirement-table, .projects-table) th :is(button, .aipt-sort) {
+  color: inherit;
+  font: inherit;
+}
+
+/* Pagination (TablePagination) */
+.client-app-shell .aipt-pagination {
+  color: var(--client-text);
+  font-size: var(--client-font-size-xs);
+}
+
+.client-app-shell .aipt-pagination :is(button, select) {
+  min-height: 31px;
+  border: 1px solid var(--client-primary-border);
+  border-radius: var(--client-radius);
+  background: var(--client-surface);
+  color: var(--client-text);
+  font-size: var(--client-font-size-xs);
+}
+
+.client-app-shell .aipt-pagination button:hover:not(:disabled) {
+  background: var(--client-primary-soft);
+}
+
+/* Badges and status chips (shape only; status colors keep their meaning) */
+.client-app-shell :is(.client-status, .status-tag, .type-tag, .statement-status, .quotation-status, .project-selection-tag, .qr-ready-pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Modals */
+.client-app-shell :is(.client-modal-backdrop, .support-modal-backdrop) {
+  background: rgba(0, 0, 0, .4);
+}
+
+.client-app-shell :is(.client-modal, .quotation-dialog, .timeline-modal, .support-request-modal) {
+  border: 1px solid var(--client-primary-border);
+  border-radius: 8px;
+  background: var(--client-surface);
+  color: var(--client-text);
+  box-shadow: 0 18px 42px var(--client-shadow);
+}
+
+.client-app-shell .client-modal-heading {
+  background: var(--client-primary);
+  color: var(--client-on-primary);
+}
+
+.client-app-shell .client-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* States */
+.client-app-shell .client-empty {
+  padding: 24px 12px;
+  color: var(--client-text);
+  font-size: var(--client-font-size-sm);
+  text-align: center;
+}
+
+/* Responsive */
+@media (max-width: 850px) {
+  .client-app-shell .client-page {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .client-app-shell .client-page {
+    padding: 12px 10px 20px;
+  }
+
+  .client-app-shell .client-heading h1 {
+    font-size: 21px;
+  }
+
+  .client-app-shell .client-toolbar > * {
+    flex: 1 1 100%;
+  }
+
+  .client-app-shell :is(.client-primary, .client-secondary) {
+    min-height: 38px;
+  }
+}

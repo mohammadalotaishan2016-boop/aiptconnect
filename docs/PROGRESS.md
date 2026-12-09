@@ -930,3 +930,23 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - Requirements PDF is A4 portrait in Times New Roman, through the shared `printHtml()` in `table-files.ts`.
   - Full notes are in `ipt-connect-pack/docs/tasks/L1a-laravel-integration.md`, section L1c.
   - **Open:** Laravel `requirments.approval_status` is not filtered. Should clients see only approved rows?
+
+## T116a: client UI template modification, lavender (2026-12-09, branch: task/client-ui-lavender)
+**Decisions (defaults applied when user said "proceed"; change if wrong):**
+- D1: lavender `#8466E7` on client pages only. Admin stays `#17a2b8`. CLAUDE.md design rule updated.
+- D2: Times New Roman everywhere (CLAUDE.md rule), not the sans-serif in templates 1–2.
+
+**Done**
+- `client-theme.css`: lavender tokens + `--client-page-bg #F8F7FD`. All client CSS already reads these tokens.
+- Shell (`client-home.css`, `ClientShell.tsx`): 96px header, lavender frame with rounded light content area,
+  darker card footer strip, larger card labels, footer text "Technical Support Services".
+- Fixed garbled shell translations (`Â©`, unreadable Arabic/Chinese; committed broken since `a48d290`).
+- Schedule of Fees (client view): heading + subtitle, "Available documents" panel, 3/2/1-column file cards with
+  Download button, skeleton cards while loading.
+- Quotations: sort select no longer cut off; Date header uppercase like the others.
+- POA: empty preview message centered (was one word per line, cut off).
+- Requirements: a bullet is no longer split across two columns; 2 columns only with 4+ bullets.
+
+**Next / open**
+- Visual check of the 5 pages while logged in as a client (pages need a session).
+- `npm run lint` fails: no ESLint config in the repo (`next lint` with ESLint 9). Pre-existing.

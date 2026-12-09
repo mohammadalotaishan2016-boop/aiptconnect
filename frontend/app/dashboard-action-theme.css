@@ -43,7 +43,7 @@
   border-color: var(--primary-color) !important;
   background: var(--primary-color) !important;
   color: var(--primary-surface-text) !important;
-  box-shadow: 0 7px 16px rgba(38, 169, 197, .22) !important;
+  box-shadow: 0 7px 16px var(--client-shadow,rgba(38, 169, 197, .22)) !important;
 }
 
 :is(.admin-app-shell, .client-app-shell) :is(
@@ -143,13 +143,13 @@
   border-color: var(--primary-color) !important;
   background: var(--primary-color) !important;
   color: var(--primary-surface-text) !important;
-  box-shadow: 0 7px 16px rgba(38,169,197,.22) !important;
+  box-shadow: 0 7px 16px var(--client-shadow,rgba(38,169,197,.22)) !important;
 }
 .admin-app-shell :is(.customer-stats button, .conversation-panel footer button, .customer-details a):hover:not(:disabled),
 .client-app-shell :is(.client-support-hero > button, .client-chat-welcome button, .client-conversation-list > header button, .client-chat-card > footer .support-send-button):hover:not(:disabled) {
   border-color: var(--primary-color-hover) !important;
   background: var(--primary-color-hover) !important;
-  color: #fff !important;
+  color: var(--client-on-primary,#fff) !important;
 }
 :is(.admin-app-shell,.client-app-shell) :is(.client-kicker,.support-mark,.client-conversation-list > label,.client-topbar p b,.client-user button) {
   color: var(--primary-color-hover) !important;

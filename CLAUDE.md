@@ -73,7 +73,9 @@ React Hook Form, Zod, TanStack Table, React Query, Node.js, REST API, AWS Amplif
   If the code uses NextAuth/Auth.js, show me the options and wait. Never keep two auth systems.
 
 ## DESIGN SYSTEM (every page, admin and client)
-- Primary color #17a2b8 (the existing dashboard color) as the ONE color across all pages.
+- Primary color #17a2b8 (the existing dashboard color) across all admin pages.
+  Client pages (/client-dashboard) use lavender #8466E7 from `frontend/app/client-theme.css`
+  (T116a templates in `frontend/UI/`). One token file per side; no inline colors.
 - Font: Times New Roman everywhere. Font colors: black and white only.
 - One MUI theme file used everywhere. No inline colors or hard-coded fonts.
 - Consistent spacing, buttons, inputs, cards, tables, one icon set. Responsive on phone, tablet, desktop.

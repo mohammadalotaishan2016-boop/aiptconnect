@@ -29,6 +29,7 @@ import './client-card-headers.css';
 import './client-reference.css';
 import './admin-reference.css';
 import './spreadsheet.css';
+import './client-theme.css';
 import AdminAppShell from '../src/components/AdminAppShell';
 import Providers from '../src/components/Providers';
 

@@ -18,28 +18,28 @@
 .admin-poa-add svg{width:16px;height:16px}
 .admin-poa-actions{white-space:nowrap;text-align:center}
 .admin-poa-actions .poa-download-button{margin:0 3px}
-.admin-poa-edit{color:#278ba1}
+.admin-poa-edit{color:var(--client-text,#278ba1)}
 .admin-poa-delete{border-color:#f1c3c8;color:#c34855}
 .admin-poa-delete:hover{background:#fff0f1}
-.admin-poa-notice{margin:8px 0;padding:9px 11px;border:1px solid #a4edf7;border-radius:5px;background:#f0fcfe;color:#14728e;font-size:12px}
-.admin-poa-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:#12333d70}
-.admin-poa-dialog{width:min(520px,100%);max-height:min(90vh,760px);overflow:auto;border:1px solid #a4edf7;border-radius:10px;background:#f8feff;box-shadow:0 20px 60px #07313d40}
-.admin-poa-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #a4edf7;background:#d8f8fc;color:#14728e}
+.admin-poa-notice{margin:8px 0;padding:9px 11px;border:1px solid var(--client-primary-border,#a4edf7);border-radius:5px;background:var(--client-primary-soft,#f0fcfe);color:var(--client-text,#14728e);font-size:12px}
+.admin-poa-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:var(--client-primary-active,#12333d70)}
+.admin-poa-dialog{width:min(520px,100%);max-height:min(90vh,760px);overflow:auto;border:1px solid var(--client-primary-border,#a4edf7);border-radius:10px;background:var(--client-primary-soft,#f8feff);box-shadow:0 20px 60px var(--client-shadow,#07313d40)}
+.admin-poa-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--client-primary-border,#a4edf7);background:var(--client-primary-border,#d8f8fc);color:var(--client-text,#14728e)}
 .admin-poa-dialog h2{margin:0;font-size:18px}
-.admin-poa-dialog>header button{width:30px;height:30px;border:0;border-radius:5px;background:transparent;color:#14728e;font-size:24px;cursor:pointer}
+.admin-poa-dialog>header button{width:30px;height:30px;border:0;border-radius:5px;background:transparent;color:var(--client-text,#14728e);font-size:24px;cursor:pointer}
 .admin-poa-dialog form{display:grid;gap:8px;padding:20px}
-.admin-poa-dialog form>label{margin-top:4px;color:#14728e;font-size:12px;font-weight:700}
-.admin-poa-dialog form>label span{color:#00a9c2}
-.admin-poa-dialog form>input:not([type=file]),.admin-poa-dialog form>select,.admin-poa-dialog form>input[type=file]{width:100%;min-height:38px;padding:8px 10px;border:1px solid #9ce9f5;border-radius:6px;background:#fff;color:#2184a1;font:13px Arial,Helvetica,sans-serif}
+.admin-poa-dialog form>label{margin-top:4px;color:var(--client-text,#14728e);font-size:12px;font-weight:700}
+.admin-poa-dialog form>label span{color:var(--client-text,#00a9c2)}
+.admin-poa-dialog form>input:not([type=file]),.admin-poa-dialog form>select,.admin-poa-dialog form>input[type=file]{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--client-primary-border,#9ce9f5);border-radius:6px;background:#fff;color:var(--client-text,#2184a1);font:13px var(--client-font,Arial,Helvetica,sans-serif)}
 .admin-poa-dialog form>input[type=file]{padding:7px}
 .admin-poa-upload-country{width:100%;min-width:0}
 .admin-poa-upload-country summary{height:38px;background:#fff;font-size:13px}
 .admin-poa-upload-country .admin-poa-country-menu{top:37px;max-height:240px}
-.admin-poa-dialog input:focus,.admin-poa-dialog select:focus,.admin-poa-dialog button:focus-visible{outline:2px solid #00a8c1;outline-offset:2px}
-.admin-poa-hint{margin:0;color:#568fa0;font-size:11px}
+.admin-poa-dialog input:focus,.admin-poa-dialog select:focus,.admin-poa-dialog button:focus-visible{outline:2px solid var(--client-primary,#00a8c1);outline-offset:2px}
+.admin-poa-hint{margin:0;color:var(--client-text,#568fa0);font-size:11px}
 .admin-poa-dialog form>footer{display:flex;justify-content:flex-end;gap:9px;margin-top:12px}
 .admin-poa-dialog form>footer button{min-height:34px;padding:0 14px}
-.admin-poa-cancel{border:1px solid #a4edf7;border-radius:6px;background:#fff;color:#14728e;font-weight:700;cursor:pointer}
+.admin-poa-cancel{border:1px solid var(--client-primary-border,#a4edf7);border-radius:6px;background:#fff;color:var(--client-text,#14728e);font-weight:700;cursor:pointer}
 .admin-poa-dialog button:disabled{opacity:.6;cursor:wait}
 @media(max-width:680px){.admin-poa-page .poa-results-toolbar>span{margin-left:0}.admin-poa-country-filter{flex-wrap:wrap}.admin-poa-country-select{flex:1;min-width:180px}.admin-poa-dialog form{padding:16px}.admin-poa-dialog>header{padding:13px 16px}}
 
@@ -55,9 +55,9 @@
 .admin-poa-delete-body button:disabled{opacity:.6;cursor:wait}
 
 /* Reference layout within the existing AdminAppShell. */
-.admin-poa-page:not(.schedule-fees-page){max-width:none;margin:0;padding:0;background:#fff;color:#078da7}
+.admin-poa-page:not(.schedule-fees-page){max-width:none;margin:0;padding:0;background:#fff;color:var(--client-text,#078da7)}
 .admin-poa-accessible-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
-.admin-poa-page:not(.schedule-fees-page) .admin-poa-results{margin-top:3px;padding:6px 10px 8px;background:linear-gradient(112deg,#f3fdff,#e6fbff);border-radius:6px;box-shadow:none}
+.admin-poa-page:not(.schedule-fees-page) .admin-poa-results{margin-top:3px;padding:6px 10px 8px;background:linear-gradient(112deg,var(--client-primary-soft,#f3fdff),var(--client-primary-soft,#e6fbff));border-radius:6px;box-shadow:none}
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-country-filter{gap:10px;margin-bottom:10px;min-height:31px}
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-country-filter>label{width:42px;flex:none;font-size:10px;font-weight:400}
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-filter-submit{height:31px;padding:0 19px}
@@ -70,12 +70,12 @@
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-table th:nth-child(3){width:17%}
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-table th:last-child{width:25%}
 .admin-poa-page:not(.schedule-fees-page) .admin-poa-table th{height:28px;font-size:10px}
-.admin-poa-page:not(.schedule-fees-page) .admin-poa-table td{height:43px;font-size:10px;overflow-wrap:anywhere;background:#f0fcfe}
+.admin-poa-page:not(.schedule-fees-page) .admin-poa-table td{height:43px;font-size:10px;overflow-wrap:anywhere;background:var(--client-primary-soft,#f0fcfe)}
 .admin-poa-row-actions{display:flex;align-items:center;justify-content:center;gap:6px}
 .admin-poa-row-actions .poa-download-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;height:32px;min-width:34px;padding:4px 8px;margin:0;font-size:11px;border-radius:5px}
-.admin-poa-row-actions .admin-poa-edit{color:#078da7}
-.admin-poa-row-actions .admin-poa-delete{border-color:#26a9c5;background:#26a9c5;color:#fff;font-weight:700}
-.admin-poa-row-actions .admin-poa-delete:hover{background:#149bb6}
+.admin-poa-row-actions .admin-poa-edit{color:var(--client-text,#078da7)}
+.admin-poa-row-actions .admin-poa-delete{border-color:var(--client-primary,#26a9c5);background:var(--client-primary,#26a9c5);color:var(--client-on-primary,#fff);font-weight:700}
+.admin-poa-row-actions .admin-poa-delete:hover{background:var(--client-primary,#149bb6)}
 .admin-poa-page:not(.schedule-fees-page) .poa-pagination{min-height:43px;padding-top:8px;font-size:9px}
 .admin-poa-page:not(.schedule-fees-page) .poa-pagination nav button,.admin-poa-page:not(.schedule-fees-page) .poa-pagination nav span{height:32px}
-@media(max-width:767px){.admin-poa-page:not(.schedule-fees-page) .poa-results-toolbar{height:auto;min-height:64px}.admin-poa-page:not(.schedule-fees-page) .poa-table-search{flex:1 1 180px;width:auto}.admin-poa-page:not(.schedule-fees-page) .admin-poa-table th:last-child,.admin-poa-page:not(.schedule-fees-page) .admin-poa-table td:last-child{position:sticky;right:0;box-shadow:-3px 0 6px #12333d12}.admin-poa-page:not(.schedule-fees-page) .poa-pagination{gap:8px}}
+@media(max-width:767px){.admin-poa-page:not(.schedule-fees-page) .poa-results-toolbar{height:auto;min-height:64px}.admin-poa-page:not(.schedule-fees-page) .poa-table-search{flex:1 1 180px;width:auto}.admin-poa-page:not(.schedule-fees-page) .admin-poa-table th:last-child,.admin-poa-page:not(.schedule-fees-page) .admin-poa-table td:last-child{position:sticky;right:0;box-shadow:-3px 0 6px var(--client-shadow,#12333d12)}.admin-poa-page:not(.schedule-fees-page) .poa-pagination{gap:8px}}

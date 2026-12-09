@@ -30,7 +30,7 @@
 .statement-page .countries-heading h1,
 .users-page .countries-heading h1 {
   margin: 0 0 6px;
-  color: #11173b;
+  color: var(--client-text,#11173b);
   font-size: 28px;
   letter-spacing: -0.04em;
 }
@@ -38,7 +38,7 @@
 .statement-page .countries-heading p,
 .users-page .countries-heading p {
   margin: 0;
-  color: #697592;
+  color: var(--client-text,#697592);
   font-size: 14px;
 }
 
@@ -87,7 +87,7 @@
   border: 0;
   border-radius: 8px;
   background: linear-gradient(110deg, var(--primary-color), var(--primary-color));
-  color: #fff;
+  color: var(--client-on-primary,#fff);
   font-size: 13px;
   font-weight: 700;
   box-shadow: 0 10px 22px rgba(88, 54, 218, 0.18);
@@ -204,14 +204,14 @@
 .users-page td small {
   display: block;
   margin-top: 5px;
-  color: #75809d;
+  color: var(--client-text,#75809d);
   font-size: 11px;
   line-height: 1.5;
 }
 
 .statement-page .statement-document {
   display: block;
-  color: #171d47;
+  color: var(--client-text,#171d47);
   font-weight: 700;
 }
 
@@ -262,9 +262,9 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #6b7591;
+  color: var(--client-text,#6b7591);
   padding: 10px 12px;
-  font: 600 12px Inter, "Segoe UI", sans-serif;
+  font: 600 12px var(--client-font,Inter, "Segoe UI", sans-serif);
   cursor: pointer;
   transition: color .15s ease, border-color .15s ease, background .15s ease;
 }
@@ -336,9 +336,9 @@
   border: 1px solid #dfe3ee;
   border-radius: 7px;
   background: #fff;
-  color: #354066;
+  color: var(--client-text,#354066);
   padding: 7px 9px;
-  font: 600 11px Inter, "Segoe UI", sans-serif;
+  font: 600 11px var(--client-font,Inter, "Segoe UI", sans-serif);
   cursor: pointer;
 }
 
@@ -388,7 +388,7 @@
 .users-page .country-state {
   padding: 32px 18px;
   text-align: center;
-  color: #76819b;
+  color: var(--client-text,#76819b);
 }
 
 .user-logo {
@@ -506,7 +506,7 @@
 .statement-page .country-panel-heading h2,
 .users-page .country-panel-heading h2 {
   margin: 0;
-  color: #141b3a;
+  color: var(--client-text,#141b3a);
   font-size: 20px;
 }
 
@@ -515,7 +515,7 @@
   display: grid;
   gap: 8px;
   margin-bottom: 18px;
-  color: #2d3558;
+  color: var(--client-text,#2d3558);
   font-size: 12px;
   font-weight: 700;
 }
@@ -532,8 +532,8 @@
   border-radius: 8px;
   padding: 10px 12px;
   background: #fff;
-  color: #2b3358;
-  font: 13px Inter, "Segoe UI", sans-serif;
+  color: var(--client-text,#2b3358);
+  font: 13px var(--client-font,Inter, "Segoe UI", sans-serif);
   outline: 0;
 }
 
@@ -560,10 +560,10 @@
   border: 1px solid #dfe3ee;
   border-radius: 8px;
   background: #fff;
-  color: #2d3559;
+  color: var(--client-text,#2d3559);
   min-height: 40px;
   padding: 0 14px;
-  font: 600 12px Inter, "Segoe UI", sans-serif;
+  font: 600 12px var(--client-font,Inter, "Segoe UI", sans-serif);
   cursor: pointer;
 }
 
@@ -571,7 +571,7 @@
 .users-page .country-panel-footer button:last-child {
   border: 0;
   background: linear-gradient(110deg, var(--primary-color), var(--primary-color));
-  color: #fff;
+  color: var(--client-on-primary,#fff);
   box-shadow: 0 10px 22px rgba(88, 54, 218, 0.18);
 }
 
@@ -582,7 +582,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px 14px;
-  color: #687594;
+  color: var(--client-text,#687594);
   font-size: 12px;
 }
 
@@ -600,7 +600,7 @@
   border: 1px solid #dfe3ee;
   border-radius: 8px;
   background: #fff;
-  color: #374164;
+  color: var(--client-text,#374164);
   cursor: pointer;
 }
 
@@ -608,7 +608,7 @@
 .users-page .country-pagination button.current {
   border-color: var(--pagination-accent);
   background: var(--pagination-accent);
-  color: #fff;
+  color: var(--client-on-primary,#fff);
 }
 
 @media (max-width: 760px) {
@@ -651,4 +651,4 @@
     width: 100%;
   }
 }
-.requirement-page{min-width:0;background:#f5f6fb}.requirement-page .country-table-card{margin:12px 30px 28px}.requirement-page table{width:100%;min-width:850px;border-collapse:collapse}.requirement-page th,.requirement-page td{padding:14px 18px;border-bottom:1px solid #edf0f6;text-align:left}.requirement-page th{background:#f7f8fc;color:#4c5881;font-size:11px;text-transform:uppercase}.requirement-page th:first-child{width:220px}.requirement-page th:last-child{width:240px}.requirement-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-bottom:1px solid #edf0f6}.requirement-toolbar input{width:min(360px,100%);height:40px;border:1px solid #dfe3ee;border-radius:8px;padding:0 12px}.requirement-description{max-width:600px;white-space:pre-wrap;line-height:1.55}.requirement-modal{width:min(100%,650px)}.requirement-editor-shell{overflow:hidden;border:1px solid #dfe2ed;border-radius:7px;background:#fff}.requirement-editor-toolbar{display:flex;gap:4px;padding:6px;border-bottom:1px solid #e8eaf1;background:#f8f9fc}.requirement-editor-toolbar button{min-width:32px;height:28px;border:1px solid #dfe2ed;border-radius:4px;background:#fff;color:#303756;font-size:12px;cursor:pointer}.requirement-editor-toolbar button:hover{border-color:var(--primary-color);color:var(--primary-color)}.requirement-editor{min-height:180px;padding:12px 13px;outline:0;color:#505b7c;font:13px/1.55 Inter,Arial,sans-serif}.requirement-editor:empty:before{content:'Enter the filing requirements and supporting details';color:#9aa1b8}.requirement-editor[contenteditable='false']{background:#fafbfe}.requirement-editor ul,.requirement-editor ol{padding-left:22px}
+.requirement-page{min-width:0;background:#f5f6fb}.requirement-page .country-table-card{margin:12px 30px 28px}.requirement-page table{width:100%;min-width:850px;border-collapse:collapse}.requirement-page th,.requirement-page td{padding:14px 18px;border-bottom:1px solid #edf0f6;text-align:left}.requirement-page th{background:#f7f8fc;color:var(--client-text,#4c5881);font-size:11px;text-transform:uppercase}.requirement-page th:first-child{width:220px}.requirement-page th:last-child{width:240px}.requirement-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-bottom:1px solid #edf0f6}.requirement-toolbar input{width:min(360px,100%);height:40px;border:1px solid #dfe3ee;border-radius:8px;padding:0 12px}.requirement-description{max-width:600px;white-space:pre-wrap;line-height:1.55}.requirement-modal{width:min(100%,650px)}.requirement-editor-shell{overflow:hidden;border:1px solid #dfe2ed;border-radius:7px;background:#fff}.requirement-editor-toolbar{display:flex;gap:4px;padding:6px;border-bottom:1px solid #e8eaf1;background:#f8f9fc}.requirement-editor-toolbar button{min-width:32px;height:28px;border:1px solid #dfe2ed;border-radius:4px;background:#fff;color:#303756;font-size:12px;cursor:pointer}.requirement-editor-toolbar button:hover{border-color:var(--primary-color);color:var(--primary-color)}.requirement-editor{min-height:180px;padding:12px 13px;outline:0;color:var(--client-text,#505b7c);font:13px/1.55 var(--client-font,Inter,Arial,sans-serif)}.requirement-editor:empty:before{content:'Enter the filing requirements and supporting details';color:var(--client-text,#9aa1b8)}.requirement-editor[contenteditable='false']{background:#fafbfe}.requirement-editor ul,.requirement-editor ol{padding-left:22px}
