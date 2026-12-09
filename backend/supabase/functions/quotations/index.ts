@@ -1,7 +1,7 @@
 import { clientPermissionResponse, actionForRequest } from '../_shared/client-permissions.ts';
 import { calculateClassPricing, classTypes, type ClassType, type ClassRate } from '../_shared/quotation-class-pricing.ts';
 import { toPlainText } from '../_shared/plain-text.ts';
-import { parseSpreadsheetPricing } from '../_shared/spreadsheet-fees.ts';
+import { parseSpreadsheetPricing, categoryForSheet } from '../_shared/spreadsheet-fees.ts';
 import { getPricingForClient } from '../_shared/get-pricing-for-client.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -19,6 +19,8 @@ async function jsonGzip(body: unknown, status = 200) {
   return new Response(compressed, { status, headers: { ...cors, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } });
 }
 const money = (value: unknown) => Math.round(Math.max(0, Number(value ?? 0) || 0) * 100) / 100;
+// The /services catalog may name a service differently from its fee category (e.g. "Copyrights").
+const serviceCategory = (service: unknown) => { const name = String(service ?? ''); return categoryForSheet(name) ?? name; };
 const categoryOf = (value: unknown): Category => categories.includes(value as Category) ? value as Category : (() => { throw Error('A valid fee category is required.'); })();
 
 async function context(request: Request) {
@@ -75,7 +77,7 @@ async function loadQuotationRequirements(db: any, items: any[], role: string) {
   });
   return data.flatMap((row: any) => {
     const procedure = row.procedures?.description;
-    const category = row.procedures?.services?.service;
+    const category = serviceCategory(row.procedures?.services?.service);
     const relevant = items.some(item => item.country_id === row.country_id && item.procedure_name === procedure && (!item.category || item.category === category) && (!item.requirement_ids?.length || item.requirement_ids.includes(row.id)));
     return relevant ? [{ id: row.id, country_id: row.country_id, procedure, category, description: toPlainText(row.description) }] : [];
   });
@@ -140,7 +142,7 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
     clients: visibleClients.sort((a: any, b: any) => a.company_name.localeCompare(b.company_name)),
     spreadsheet_revision: spreadsheetRevision,
     spreadsheet_updated_at: revisionRow.updated_at,
-    services: (services ?? []).map((item: any) => ({ id: item.id, name: item.service, category: '', description: item.service, display_color: item.color })),
+    services: (services ?? []).map((item: any) => ({ id: item.id, name: serviceCategory(item.service), category: '', description: item.service, display_color: item.color })),
     projects: visibleProjects,
     countries: countries ?? [],
     available_fees: (availableFees ?? []).map((fee: any) => ({
@@ -152,7 +154,7 @@ async function loadLookupsLite(db: any, profile: { role: string; client_id?: str
       currency: fee.currency,
     })),
     categories: (feeCategories ?? []).filter((item: any) => categories.includes(item.name)),
-    procedures: (procedures ?? []).map((item: any) => ({ id: item.id, name: item.description, category: item.services?.service ?? '' })).filter((item: any) => categories.includes(item.category)),
+    procedures: (procedures ?? []).map((item: any) => ({ id: item.id, name: item.description, category: serviceCategory(item.services?.service) })).filter((item: any) => categories.includes(item.category)),
     aripo_country_ids: (countries ?? []).filter((item: any) => aripoCountries.has(String(item.name).trim().toLowerCase())).map((item: any) => item.id),
     vat_rates: vatRates ?? [],
     requirements: (requirements ?? []).filter((item: any) => profile.role !== 'client' || procedureById.has(item.procedure_id)).map((item: any) => ({ ...item, description: toPlainText(item.description), procedure_id: item.procedure_id ?? null, procedure: procedureById.get(item.procedure_id)?.description ?? null, service_id: procedureById.get(item.procedure_id)?.service_id ?? null })),
@@ -182,7 +184,7 @@ async function materializeWorkbookFees(db: any, onlyClientType?: string, onlyShe
   }
   const { data: countryRows } = await allRows(() => db.from('countries').select('id,name').is('deleted_at', null).order('name'));
   const { data: procedureRows } = await allRows(() => db.from('procedures').select('id,description,services!inner(service)').is('deleted_at', null).order('id'));
-  const procedures = (procedureRows ?? []).map((item: any) => ({ name: item.description, category: item.services?.service ?? undefined }));
+  const procedures = (procedureRows ?? []).map((item: any) => ({ name: item.description, category: item.services?.service ? serviceCategory(item.services.service) : undefined }));
   // When onlyClientType is specified, materialize only that type (for compute-limited environments).
   // 'generic' means null (admin/generic tabs), other values: 'chinese', 'non_chinese', 'direct'.
   const allTypes: (string | null)[] = [null, 'chinese', 'non_chinese', 'direct'];
@@ -368,11 +370,12 @@ async function resolveItems(db: any, items: any[], expectedSpreadsheetRevision?:
   if (spreadsheetRevision !== expectedSpreadsheetRevision) throw Error('The fee workbook changed. Refresh quotations and review the updated fees before saving.');
   const { data: procedureRows, error: procedureError } = await allRows(() => { let query = db.from('procedures').select('id,description,client_visible,services!inner(service)').is('deleted_at', null); if (role === 'client') query = query.eq('client_visible', true); return query.order('id'); });
   if (procedureError) throw procedureError;
-  const procedureByKey = new Map((procedureRows ?? []).map((item: any) => [`${item.services?.service}|${item.description}`, item.id]));
+  const procedureByKey = new Map((procedureRows ?? []).map((item: any) => [`${serviceCategory(item.services?.service)}|${item.description}`, item.id]));
   const requestedCategories = [...new Set(items.map((item: any) => categoryOf(item.category)))];
-  const { data: serviceRows, error: serviceError } = await db.from('services').select('id,service').in('service', requestedCategories).is('deleted_at', null);
+  const { data: serviceRows, error: serviceError } = await db.from('services').select('service').is('deleted_at', null);
   if (serviceError) throw serviceError;
-  if ((serviceRows ?? []).length !== requestedCategories.length) throw Error('The selected service is no longer available.');
+  const serviceCategories = new Set((serviceRows ?? []).map((row: any) => serviceCategory(row.service)));
+  if (!requestedCategories.every((item) => serviceCategories.has(item))) throw Error('The selected service is no longer available.');
   const { data: vatRates, error: vatError } = await allRows(() => db.from('vat_rates').select('id,country_id,vat').is('deleted_at', null).order('id'));
   if (vatError) throw vatError;
   const vatByCountry = new Map((vatRates ?? []).map((row: any) => [row.country_id, money(row.vat)]));

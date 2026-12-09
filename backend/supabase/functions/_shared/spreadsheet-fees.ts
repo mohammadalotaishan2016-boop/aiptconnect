@@ -166,12 +166,13 @@ function parseSheetClientType(sheetName: string): { base: string; clientType: st
   return { base: match[1].trim(), clientType: raw };
 }
 
-function categoryForSheet(value: string): string | null {
+/** Maps a sheet or `services.service` name to its fee category ("Copyrights" -> "Copyright"). */
+export function categoryForSheet(value: string): string | null {
   const name = normalized(value);
-  if (name === 'trademark') return 'Trademark';
-  if (name === 'patent') return 'Patent';
-  if (name === 'design') return 'Design';
-  if (name === 'copyright') return 'Copyright';
+  if (name === 'trademark' || name === 'trademarks') return 'Trademark';
+  if (name === 'patent' || name === 'patents') return 'Patent';
+  if (name === 'design' || name === 'designs') return 'Design';
+  if (name === 'copyright' || name === 'copyrights') return 'Copyright';
   if (name === 'others' || name === 'other') return 'Others';
   return null;
 }

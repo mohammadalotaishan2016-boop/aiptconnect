@@ -1165,3 +1165,28 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Open:** Patent (Chinese) still materializes only 3 procedures (T15c parser predicts 26 across 16 countries), so the
   T15c `quotations` deploy may not be on `davupzevvsngppcrynoj`; check the Edge Functions page, redeploy if needed, then
   "Update Database" again. 174 vs 175–176 countries in the dry run is not investigated yet.
+
+## Verification — /procedure catalog vs client quotation Procedure list (2026-12-09, read-only, no code change)
+- Both read the `procedures` table (`deleted_at is null`). Clients get only rows with "Show to clients" on, per service;
+  a row is selectable only when materialized_fees (revision 63) prices it for the country and tier.
+- Production: Trademark 36 rows (33 shown to clients; hidden: Acceptance, accepted, Trademark Renewal with penalty);
+  selectable: Registration, Search, Renewal, Recordal of Assignment, Change of Name or Address (174–175 countries).
+  Patent 4 rows; Chinese tier prices New Patent Application (16) and Substantive Examination (15); Non Chinese prices none.
+- **Gap found:** service is named "Copyrights" in `services`, but the quotations lookup only keeps 'Copyright', so
+  "Copyright for Registration" never reaches the client list. Needs a decision (rename service, or map the name).
+- Data notes: "Change of Agent" exists twice in Trademark; Patent has a "test" row; workbook Patent "Claiming Priority"
+  has fees but no catalog row.
+
+## T15g — "Copyrights" service reaches the client quotation lists (branch `task/t15g-copyrights-service`, 2026-12-09)
+- **Request (user):** fix the gap above. Decision: map the name in code (renaming the service is not allowed by rule 5).
+- **Changed (Edge Function only, no DB change):**
+  - `backend/supabase/functions/_shared/spreadsheet-fees.ts`: `categoryForSheet` is exported and also accepts plural
+    names (Trademarks, Patents, Designs, Copyrights).
+  - `backend/supabase/functions/quotations/index.ts`: new `serviceCategory()` maps each `services.service` name to its fee
+    category in the lookup (services, procedures), requirements, workbook-parser procedure list and quote save
+    (procedure id match; service check now compares mapped names). The Services dropdown shows "Copyright".
+- **Tests:** TypeScript syntax check of both files passed (Deno not installed here, so no `deno check`/`deno test`).
+  Replay on production data: client lookup goes from 37 to 38 procedures; "Copyright / Copyright for Registration" added.
+- **Next (user):** deploy `quotations` (`supabase functions deploy quotations --project-ref davupzevvsngppcrynoj`), then
+  press "Update Database" so Copyright workbook fees match the catalog procedure. Until the workbook prices it, the
+  procedure shows greyed out ("No fee for this country").
