@@ -1126,3 +1126,21 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Open:** catalog "Recording of Assignment" / "Change of Name/Address" vs workbook "Recordal of Assignment" /
   "Change of Name or Address" do not match, so those two show as "No fee" until the names are aligned
   (rename in `/procedure` or in the workbook, then press "Update Database").
+
+## T15e — Rename two Trademark procedures to match the workbook (branch `task/t15e-rename-procedures`, 2026-12-09)
+- **Request (user):** rename the two catalog procedures whose names did not match the workbook headers (T15d open item).
+- **Migration:** `backend/supabase/migrations/202612090001_t15e_rename_procedures_to_workbook.sql` (idempotent; matched by id
+  and old name). Renames `description` and `detail_text`:
+  - `b199283c…` Recording of Assignment → **Recordal of Assignment**
+  - `cc13828a…` Change of Name/Address → **Change of Name or Address**
+- **Applied:** by the user in the Supabase SQL Editor on production `davupzevvsngppcrynoj` (2026-12-09 13:00 UTC).
+  The first runs did not reach these rows; the final run used an equivalent single `update … returning` statement.
+- **Verified (read-only REST, production):** both rows have the new names, `updated_at` 2026-12-09 13:00 UTC; no rows left
+  with the old names; requirements still linked (27 and 9).
+- **Decision (user):** apply straight to production without a staging test (staging is do-not-write; 2-row data change).
+- **No audit_logs row:** `audit_logs.actor_id` must be a real user and a migration has none; the migration file and commit
+  are the record.
+- **Notes:** old quotations keep the old printed names. `backend/.env` `SUPABASE_DB_PASSWORD` is rejected by the production
+  pooler (stale?) and the Supabase CLI is not logged in, so migrations cannot be applied from here.
+- **Next (user):** open the spreadsheet and press "Update Database" to rebuild fees, so these two procedures get prices
+  and become selectable in the quotation Procedure list.
