@@ -950,3 +950,12 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 **Next / open**
 - Visual check of the 5 pages while logged in as a client (pages need a session).
 - `npm run lint` fails: no ESLint config in the repo (`next lint` with ESLint 9). Pre-existing.
+
+## T116b: login redesign + circles logo (2026-12-09, branch: task/client-ui-lavender)
+- New `frontend/public/images/aipt-circles-logo.svg` (template logo). Used on login and in the client header white pill (with divider).
+- `/login`: centered card on `#F8F7FD` matching `frontend/UI/login_redesign.png`; SVG mail/lock/eye icons; side artwork removed
+  from login only. Logic, lockout, unblock request and modals unchanged. Inline `#17a2b8` in locked modal moved to CSS.
+- Login reads the lavender tokens from `client-theme.css` (`.login-page`), so there is one token source.
+- Checked with Playwright (Edge) at 1440/768/390: matches template, no horizontal scroll, validation states OK.
+- **Open:** register, forgot-password, invite, change-password still use the old split layout (not requested).
+- **Open:** the 8 client pages still need a logged-in visual check (Chrome extension or a local test client account).

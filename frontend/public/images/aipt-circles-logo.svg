@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="50" viewBox="0 0 224 50" role="img" aria-label="AIP&amp;T">
+  <g font-family="Arial,Helvetica,sans-serif" font-weight="700" text-anchor="middle" fill="#000">
+    <circle cx="24" cy="25.5" r="22.5" fill="#2e1f73"/>
+    <circle cx="24" cy="24" r="22.5" fill="#6a4be0"/>
+    <text x="24" y="34" font-size="27">ai</text>
+    <circle cx="68" cy="25.5" r="22.5" fill="#2e1f73"/>
+    <circle cx="68" cy="24" r="22.5" fill="#8466e7"/>
+    <text x="68" y="35" font-size="30">A</text>
+    <circle cx="112" cy="25.5" r="22.5" fill="#2e1f73"/>
+    <circle cx="112" cy="24" r="22.5" fill="#a28ef0"/>
+    <text x="112" y="35" font-size="30">P</text>
+    <circle cx="156" cy="25.5" r="22.5" fill="#2e1f73"/>
+    <circle cx="156" cy="24" r="22.5" fill="#c2b5f5"/>
+    <text x="156" y="34" font-size="27">ai</text>
+    <circle cx="200" cy="25.5" r="22.5" fill="#2e1f73"/>
+    <circle cx="200" cy="24" r="22.5" fill="#ddd5fa"/>
+    <text x="200" y="35" font-size="30">T</text>
+  </g>
+</svg>

@@ -20,8 +20,9 @@
  *   TablePagination (.aipt-pagination)   pagination
  */
 
-.client-app-shell {
-  /* Tokens */
+.client-app-shell,
+.login-page {
+  /* Tokens (also used by the login page, T116b) */
   --client-primary: #8466e7;
   --client-primary-hover: #7556d9;
   --client-primary-active: #6247c4;

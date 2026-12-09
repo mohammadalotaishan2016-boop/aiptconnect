@@ -148,7 +148,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       {accessState === 'allowed' && <ClientAutoTranslator rootRef={shellRef} language={language} />}
       <header className="client-home-header" dir="ltr">
         <Link className="client-home-brand" href="/client-dashboard" aria-label="AIP&T home">
-          <img className="client-home-brand-logo" src="/images/aipt-client-logo.svg" alt="AIP&T" />
+          <img className="client-home-brand-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" />
         </Link>
         <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong>{name}</strong></h1>
         <div className="client-home-account">

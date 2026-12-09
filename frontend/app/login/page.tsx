@@ -1,6 +1,5 @@
 'use client';
 
-import { AuthArtwork } from '../../src/components/AuthArtwork';
 import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -176,102 +175,94 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="auth-page login-reference-page">
-      <section className="auth-card">
-        <div className="login-panel">
-          <div className="brand">
-            <strong>AIP&amp;T</strong>
-            <span>INTELLECTUAL PROPERTY</span>
+    <main className="auth-page login-page">
+      <section className="login-card" aria-labelledby="login-title">
+        <img className="login-logo" src="/images/aipt-circles-logo.svg" alt="AIP&T" width={224} height={50} />
+        <form className="login-form" onSubmit={submit} noValidate>
+          <header>
+            <h1 id="login-title">Welcome Back</h1>
+            <p>Glad to see you again. Log in to your account.</p>
+          </header>
+
+          <label htmlFor="email">
+            Email Address <em>*</em>
+          </label>
+          <div className={`field ${emailError ? 'invalid' : ''}`}>
+            <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6.5 8.5-6.5" /></svg></span>
+            <input
+              id="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Enter your email"
+              type="email"
+              autoComplete="email"
+            />
+          </div>
+          {emailError && (
+            <p className="validation">
+              <b>!</b>
+              <span>
+                <strong>The email address you entered is wrong!</strong>
+                <small>Please enter a valid email address (e.g., name@domain.com).</small>
+              </span>
+            </p>
+          )}
+
+          <label htmlFor="password">
+            Password <em>*</em>
+          </label>
+          <div className={`field ${passwordError ? 'invalid' : ''}`}>
+            <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
+            <input
+              id="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+            />
+            <button
+              type="button"
+              className="eye"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword(!showPassword)}
+            >
+              {showPassword
+                ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A10.6 10.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17.4 17.4 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
+                : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="3" /></svg>}
+            </button>
+          </div>
+          {passwordError && (
+            <p className="validation">
+              <b>!</b>
+              <span>
+                <strong>Password is required.</strong>
+                <small>Enter the password already registered for this account.</small>
+              </span>
+            </p>
+          )}
+
+          <div className="form-options">
+            <span />
+            <Link href="/forgot-password">Forgot Password?</Link>
           </div>
 
-          <form className="login-form" onSubmit={submit} noValidate>
-            <header>
-              <h1>Welcome Back</h1>
-              <p>Glad to see you again. Log in to your account.</p>
-            </header>
+          <button className="primary-button" type="submit" disabled={busy}>
+            {busy ? 'Logging in…' : 'Login'}
+          </button>
 
-            <label htmlFor="email">
-              Email Address <em>*</em>
-            </label>
-            <div className={`field ${emailError ? 'invalid' : ''}`}>
-              <span className="field-icon">✉</span>
-              <input
-                id="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
-                type="email"
-                autoComplete="email"
-              />
-            </div>
-            {emailError && (
-              <p className="validation">
-                <b>!</b>
-                <span>
-                  <strong>The email address you entered is wrong!</strong>
-                  <small>Please enter a valid email address (e.g., name@domain.com).</small>
-                </span>
-              </p>
-            )}
-
-            <label htmlFor="password">
-              Password <em>*</em>
-            </label>
-            <div className={`field ${passwordError ? 'invalid' : ''}`}>
-              <span className="field-icon">♙</span>
-              <input
-                id="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-              />
-              <button
-                type="button"
-                className="eye"
-                aria-label="Toggle password visibility"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? '◉' : '⊙'}
-              </button>
-            </div>
-            {passwordError && (
-              <p className="validation">
-                <b>!</b>
-                <span>
-                  <strong>Password is required.</strong>
-                  <small>Enter the password already registered for this account.</small>
-                </span>
-              </p>
-            )}
-
-            <div className="form-options">
-              <span />
-              <Link href="/forgot-password">Forgot Password?</Link>
-            </div>
-
-            <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? 'Logging in…' : 'Login'}
-            </button>
-
-            {((submitted && (emailError || passwordError)) || serverError) && (
-              <p className="trouble">
-                {serverError || 'Please check your details and try again.'}
-              </p>
-            )}
-
-            <p className="auth-link">
-              Don&apos;t have an account? <Link href="/register">Register</Link>
+          {((submitted && (emailError || passwordError)) || serverError) && (
+            <p className="trouble">
+              {serverError || 'Please check your details and try again.'}
             </p>
-          </form>
+          )}
 
-          <footer>© 2026 AIP&amp;T. All rights reserved.</footer>
-        </div>
-
-        <AuthArtwork />
+          <p className="auth-link">
+            Don&apos;t have an account? <Link href="/register">Register</Link>
+          </p>
+        </form>
       </section>
-
+      <footer className="login-footer">© 2026 AIP&amp;T. All rights reserved.</footer>
       {/* Account locked modal */}
       {modal?.type === 'locked' && (
         <div
@@ -294,7 +285,7 @@ export default function LoginPage() {
               administrator to review.
             </p>
             {unblockState === 'sent' ? (
-              <p className="trouble" style={{ color: '#17a2b8' }}>
+              <p className="trouble login-success">
                 Unblock request sent. An administrator will review it shortly.
               </p>
             ) : (

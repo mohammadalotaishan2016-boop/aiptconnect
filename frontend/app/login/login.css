@@ -1,26 +1,33 @@
-/* The supplied visual is cropped by layout; the login form remains live HTML. */
-.login-reference-page{min-height:100dvh;padding:0;background:white}
-.login-reference-page .auth-card{width:100%;min-height:100dvh;display:grid;grid-template-columns:34.7% 65.3%;border-radius:0;box-shadow:none;overflow:hidden}
-.login-reference-page .login-panel{min-height:100dvh;padding:150px 12% 100px;background:#fff;display:flex;justify-content:center;align-items:center}
-.login-reference-page .brand{top:38px;left:6%;color:#087f92!important}
-.login-reference-page .brand strong{font-size:48px;letter-spacing:-2px}
-.login-reference-page .brand span{font-size:10px;letter-spacing:1px;margin-top:10px}
-.login-reference-page .login-form{width:100%;max-width:380px;margin:0}
-.login-reference-page .login-form header{margin-bottom:34px}
-.login-reference-page .login-form h1{font-size:24px;letter-spacing:-.5px;margin-bottom:10px}
-.login-reference-page .login-form header p{font-size:13px;line-height:1.5}
-.login-reference-page .login-form>label{font-size:13px;margin-bottom:9px}
-.login-reference-page .field{height:49px;border-radius:7px;margin-bottom:20px;padding:0 12px}
-.login-reference-page .field input{font-size:13px;min-width:0}
-.login-reference-page .field-icon{font-size:19px;width:29px;flex-shrink:0}
-.login-reference-page .eye{font-size:21px}
-.login-reference-page .form-options{font-size:12px;margin-bottom:24px;gap:10px}
-.login-reference-page .primary-button{height:49px;border-radius:7px;font-size:14px;background:var(--primary-color)!important}
-.login-reference-page .auth-link{text-align:center;font-size:13px;line-height:1.7;margin-top:22px;color:#7783a0}
-.login-reference-page .auth-link a{color:var(--primary-color-active);font-weight:600}
-.login-reference-page .login-panel footer{bottom:40px;font-size:10px}
-.login-reference-visual{position:relative;min-height:100%;overflow:hidden;background:#d9edf2}
-.login-reference-image{position:absolute;inset:0 0 0 -53.16%;background-image:url('/images/login-reference.png');background-size:cover;background-position:right center;background-repeat:no-repeat}
-@media(min-width:1800px){.login-reference-page .login-panel{padding-top:180px;padding-bottom:150px}}
-@media(max-width:1050px){.login-reference-page .auth-card{grid-template-columns:44% 56%}.login-reference-page .login-panel{padding-left:9%;padding-right:9%}.login-reference-page .brand strong{font-size:40px}}
-@media(max-width:760px){.login-reference-page .auth-card{grid-template-columns:1fr}.login-reference-visual{display:none}.login-reference-page .login-panel{padding:150px 28px 90px}.login-reference-page .brand{left:28px;top:34px}.login-reference-page .login-panel footer{bottom:28px}}
+/* Login (T116b, template frontend/UI/login_redesign.png). Tokens come from client-theme.css (.login-page). */
+.auth-page.login-page{display:flex;min-height:100dvh;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:40px 16px;background:var(--client-page-bg);color:var(--client-text);font-family:var(--client-font)}
+.login-page .login-card{box-sizing:border-box;display:flex;width:100%;max-width:480px;flex-direction:column;align-items:center;padding:44px 40px 32px;border:1px solid var(--client-primary-border);border-radius:16px;background:var(--client-surface);box-shadow:0 12px 40px var(--client-shadow)}
+.login-page .login-logo{display:block;width:220px;max-width:100%;height:auto}
+.login-page .login-form{width:100%;margin:28px 0 0}
+.login-page .login-form header{margin:0 0 28px;text-align:center}
+.login-page .login-form h1{margin:0 0 10px;color:var(--client-text);font-size:28px;font-weight:700;letter-spacing:0}
+.login-page .login-form header p{margin:0;color:var(--client-text);font-size:15px;opacity:.75}
+.login-page .login-form>label{display:block;margin:0 0 8px;color:var(--client-text);font-size:14px;font-weight:700}
+.login-page .login-form label em{color:#e8261b;font-style:normal}
+.login-page .field{box-sizing:border-box;display:flex;height:46px;align-items:center;gap:10px;margin:0 0 20px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface)}
+.login-page .field:focus-within{border-color:var(--client-primary);box-shadow:0 0 0 3px var(--client-primary-focus)}
+.login-page .field.invalid{margin-bottom:10px;border-color:#e8261b;background:#fff5f5}
+.login-page .field-icon{display:grid;width:20px;flex:none;place-items:center;color:var(--client-text);opacity:.6}
+.login-page .field-icon svg,.login-page .eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.login-page .invalid .field-icon{color:#e8261b;opacity:1}
+.login-page .field input{min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--client-text);font:15px var(--client-font)}
+.login-page .field input::placeholder{color:var(--client-text);opacity:.5}
+.login-page .eye{display:grid;width:30px;height:30px;flex:none;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:var(--client-text);opacity:.65;cursor:pointer}
+.login-page .eye:hover{background:var(--client-primary-soft);opacity:1}
+.login-page .validation{margin:0 0 18px;font-size:13px;line-height:1.5}
+.login-page .form-options{display:flex;justify-content:space-between;align-items:center;margin:-8px 0 20px;font-size:14px}
+.login-page .form-options a,.login-page .auth-link a{color:var(--client-primary-active)!important;font-weight:700;text-decoration:none}
+.login-page .form-options a:hover,.login-page .auth-link a:hover{text-decoration:underline}
+.login-page .primary-button{height:48px;border:0;border-radius:8px;background:var(--client-primary)!important;color:var(--client-on-primary);font:700 16px var(--client-font);box-shadow:none!important;cursor:pointer}
+.login-page .primary-button:hover:not(:disabled){background:var(--client-primary-hover)!important}
+.login-page .primary-button:disabled{opacity:.65;cursor:wait}
+.login-page :is(a,button,input):focus-visible{outline:2px solid var(--client-primary-active);outline-offset:2px}
+.login-page .trouble{margin:16px 0 0;color:var(--client-text);font-size:14px;text-align:center}
+.login-page .trouble.login-success{color:var(--client-primary-active)}
+.login-page .auth-link{margin:22px 0 0;color:var(--client-text);font-size:15px;text-align:center}
+.login-page .login-footer{color:var(--client-text);font-size:13px;opacity:.7}
+@media(max-width:520px){.auth-page.login-page{justify-content:flex-start;gap:20px;padding:24px 16px}.login-page .login-card{padding:32px 20px 24px;border-radius:12px}.login-page .login-logo{width:180px}.login-page .login-form h1{font-size:24px}}

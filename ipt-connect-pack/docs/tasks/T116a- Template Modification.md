@@ -158,3 +158,9 @@ No inline colors or fonts. Reuse the existing classes in `client-theme.css`; no 
 4. **Open**
    - Visual check of the 5 pages while logged in as a client.
    - Error 1 (font) fixed by rule: Times New Roman everywhere.
+
+## T116b: Login redesign (template `frontend/UI/login_redesign.png`)
+- New circles logo `frontend/public/images/aipt-circles-logo.svg`, used on login and in the client header (white pill + divider).
+- `frontend/app/login/page.tsx`: centered card, SVG icons, footer under the card; no logic change.
+- `frontend/app/login/login.css`: rewritten, tokens from `client-theme.css` (`.login-page`).
+- Verified: `tsc --noEmit` pass; Playwright screenshots at 1440, 768, 390 px; no horizontal scroll; validation state checked.
