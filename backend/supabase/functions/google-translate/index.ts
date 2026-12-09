@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...cors, 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' },
 });
 
-const targets: Record<string, string> = { ar: 'ar', fil: 'fil', zh: 'zh-CN' };
+const targets: Record<string, string> = { ar: 'ar', zh: 'zh-CN' };
 type GoogleTranslationResponse = { data?: { translations?: Array<{ translatedText?: unknown }> } };
 
 Deno.serve(async (request) => {
@@ -36,11 +36,12 @@ Deno.serve(async (request) => {
     if (!googleApiKey) return json({ error: 'Google translation is not configured on the server.' }, 503);
 
     const { data: profile, error: profileError } = await db.from('profiles')
-      .select('role,client_id,approval_status,account_status')
+      .select('role,client_id,status')
       .eq('id', user.id)
       .maybeSingle();
     if (profileError) throw profileError;
-    if (profile?.role !== 'client' || profile.approval_status !== 'approved' || profile.account_status !== 'active' || !profile.client_id) {
+    // Status lives in profiles.status (CLAUDE.md user status model). Only 'active' clients may translate.
+    if (profile?.role !== 'client' || profile.status !== 'active' || !profile.client_id) {
       return json({ error: 'An approved, active client account is required.' }, 403);
     }
 

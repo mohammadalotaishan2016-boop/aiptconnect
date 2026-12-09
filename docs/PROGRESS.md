@@ -1007,3 +1007,9 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
   - **Open:** the function checks `profiles.approval_status` / `profiles.account_status`, but the app now reads `profiles.status`
     (CLAUDE.md). If those old columns are not kept in sync, clients will get 403 after the key is set. Decide: update the function
     to `status = 'active'` (needs a deploy) or keep the old columns.
+- **Decision (user, 2026-12-09): option (a).** `google-translate` Edge Function now checks `profiles.status = 'active'`
+  (plus role `client` and `client_id`) instead of `approval_status` / `account_status`; `fil` target removed.
+  - **Not deployed yet:** `npx supabase functions deploy google-translate --project-ref davupzevvsngppcrynoj` failed with
+    `AccessTokenRequiredError` (CLI not logged in on this machine). User runs `npx supabase login` once, then the deploy.
+  - **Open:** 9 more functions still check the old columns: client-permissions, client-updates, login-otp, news-feed,
+    notifications, poa, pricing-sheet, projects, quotations. Same fix needed? (decision pending)
