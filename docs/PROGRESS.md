@@ -1013,3 +1013,10 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
     `AccessTokenRequiredError` (CLI not logged in on this machine). User runs `npx supabase login` once, then the deploy.
   - **Open:** 9 more functions still check the old columns: client-permissions, client-updates, login-otp, news-feed,
     notifications, poa, pricing-sheet, projects, quotations. Same fix needed? (decision pending)
+- **Schedule of Fees re-matched to template (2026-12-09):** rendered the page with the real CSS (all `layout.tsx` imports +
+  page CSS) in Edge at 1894/1440/768/390 and fixed what differed:
+  - "Available documents" header was a lavender bar (global `client-card-headers.css`); now white with a light line, as in the template.
+  - Light borders via new token `--client-line #E6E2F3` (client-theme.css); lavender outline Download buttons; subtitle 15px.
+  - Removed stale mobile rules from the old icon-tile design that forced 125px auto-fit columns on phones (names broke per letter).
+  - Download icon no longer shrinks; grid is 3 columns ≥1500px, 2 columns 1000–1499px, 1 column below.
+  - Font stays Times New Roman (CLAUDE.md), the template's sans-serif is the only remaining difference.
