@@ -172,7 +172,59 @@ Built full pipeline to fetch ALL Laravel MySQL data (except HR) and display in a
 - `frontend/src/components/AdminAppShell.tsx` (modified)
 - Task file: `docs/tasks/T14a-external.md`
 
+## L1a-online — Laravel production API validation + RSA key rotation (2026-12-09)
+- Report: `docs/tasks/L1a-laravelonline-integration.md`.
+- Root cause of production `401 Invalid signature.`: key-pair mismatch. The production API key (row `partner`, public fp `3becb62d…`) does not pair with the key in `.env.local` (fp `70892fce…`). No code bug.
+- New RSA 2048 pair (fp `1f6f9044…`), stored outside the repo in `C:\Users\engli\.aipt-keys\`. Local row `api_integrations` id=4 added. `.env.local` switched to it. All 6 local auth tests pass, and Next.js `laravelGet` returns 200.
+- Production: nothing changed. Waiting for a decision: Option A (add a new row, recommended) or B (replace the `partner` public key).
+- Open: `/clients` labels trademark clients "Accounting" and omits `acc_clients` (not changed).
+- Round 2 (read-only): production TLS valid until 2027-02-16. Route exists: unsigned request returns 401 `API key is required.`. Production DB and Amplify env values are BLOCKED (no access from this machine). Production API key generated (not used yet). INSERT for `Next.js Production` prepared.
+- Decision (user, 2026-12-09): **approved** Part B (add the `Next.js Production` row). A filled SQL file was prepared outside the repo: `C:\Users\engli\.aipt-keys\B2-insert-nextjs-production.sql`; its self-check hashes match. The DBA must run it; there is no production DB access here. Signed GET before the insert: 401 `Invalid API key.` (row not there yet). Amplify variables and deploy: **not approved yet**.
+- The v1 API key was exposed in chat. **v2 SQL** was prepared and verified locally: `C:\Users\engli\.aipt-keys\B2-insert-nextjs-production-v2.sql` (`api_key_hash16 987c1842a6540659`). The user **approved** sending v2 to the DBA (2026-12-09). Production: **BLOCKED** until the DBA confirms the commit and both query outputs are provided.
+- Local end-to-end validation (section L of the L1a doc): 22 checks VERIFIED, 1 FAILED. The failure is the missing "Trademark" label (M1, Laravel `clients()` mapping). Page, search, sort, 5 sources, error + Retry, empty state, 401/redirect, and no secrets in the browser or logs are all verified. Auth was stubbed locally; real local Laravel was used. No code changed.
+- Decision (user, 2026-12-10): fix M1 in Laravel `clients()`, local first. **Done locally**: `D:\AIPT` branch `task/l1a-m1-clients-departments`, commit `984d47532` (not pushed). `/clients` now returns 80 groups with Trademark, Litigation, Patent, and Accounting; ids match their source tables; UI check 24 of 24 VERIFIED.
+- Decisions (user, 2026-12-10):
+  - **M2:** duplicate = same normalized name more than once within ONE department; different departments are not duplicates; all records stay visible.
+  - **O1:** show cached rows with a small loading bar on source switch; keep cached rows on error with Retry; skeletons only with no cache.
+- **Done locally, NOT committed** (L1a doc section L6):
+  - Laravel `clients()` grouping on branch `task/l1a-m2-duplicate-per-department`.
+  - `frontend/app/admin/external-clients/page.tsx` now uses React Query, on branch `task/l1a-m2-o1-external-data`.
+  - Tests: logic check 5 of 5, signed GET 200 with 80 groups, `tsc` clean, UI check 31 of 31 VERIFIED. ESLint was not run (no config in the repo).
+- Open:
+  - Commit approval for both branches.
+  - Production upload of M1/M2 (separate approval).
+  - Production key setup still BLOCKED on the DBA.
+- DBA check (2026-12-10, from a phpMyAdmin screenshot of `secure344.inmotionhosting.com` → `aipter5_v2_apiterp.api_integrations`):
+  - **Part B not done**: there is no `Next.js Production` row.
+  - The 3 rows (ids 1, 3, 4) match the LOCAL `api_integrations` exactly: same names, same key prefixes, and timestamps exactly 2 h earlier (time zone).
+  - The Browse tab (`SELECT *`) was used, which the handoff said not to do. About 50 of the 64 characters of each API key are visible. Every request also needs the RSA private key, so the risk is low; rotation stays in plan step 7.
+- Signed GETs to `https://aipterp.com/api/external/clients` (2026-12-10, user approved "proceed ... check"):
+  - v2 production key: **401** `Invalid API key.`
+  - v1 key: **401** `Invalid API key.`
+  - Local id-4 key (`94e7abed…`): **200**, 1753 groups.
+  - Conclusion: the screenshot shows the LIVE database. The local `api_integrations` rows (incl. `Postman Local` and `Next.js local`) were copied to live; the live client data is real (1753 groups vs 80 locally). The `Next.js Production` row was never added.
+- The v2 key was printed in a tool output in this session, so it is treated as exposed. **v3** was created (user approved): `C:\Users\engli\.aipt-keys\B2-insert-nextjs-production-v3.sql`, `api_key_hash16 b5a46a19aa60fb10`, same public key (`9496e6e3…`).
+- `api_integrations` is **MyISAM** (no transactions). The old "run `COMMIT;` on its own" step was wrong; the handoff B2 is fixed to a single run with no transaction.
+- A local dry-run of v3 inserted a row (MyISAM ignored the ROLLBACK). That row (id 5) was deleted right away; local is back to ids 1, 3 and 4.
+- Verification (2026-12-10 10:57 UTC): v3 signed GET to `aipterp.com` returned **401** `Invalid API key.` So the live DB has **no active row** with the v3 key (`b5a46a19…`).
+  - The Part A1 hash query has not been run on live; there is no DB access here.
+  - Disable-SQL (ids 3, 4), Amplify, and deploy are **not started**: they wait until v3 works.
+- Auth investigation (2026-12-10 11:00 UTC, read-only; details in the handoff doc's "VERIFICATION LOG"):
+  - `aipterp.com` and `secure344` are the same InMotion server (`amsngx344`).
+  - Live middleware matches `AuthenticateApiIntegration.php`.
+  - **RSA signing VERIFIED**: row-4 key gives 200; a bad signature gives `Invalid signature.`; an old timestamp gives `Request expired.`
+  - v3 fails at the key lookup with both a valid and a random signature. So the DB the live app reads has **no active row with the v3 key**.
+  - Local key material is consistent: private key → public `9496e6e3…`, the same as the v3 SQL and row 4; v3 hash16 `b5a46a19aa60fb10`.
+- **Blocker:** a read-only SQL check on live (V1–V4 in the handoff doc). There is no DB access here.
+  - Probe D (row 4, 11:00:29 UTC) lets that check prove which database the live app uses, through row 4's `last_used_at`.
+  - Not authorized: any INSERT/UPDATE/DELETE on live, Amplify changes, deploy, new keys.
+- Open, needs the user's decision:
+  - Send v3 to the DBA.
+  - Deactivate `Postman Local` (id 3, old exposed pair) on live.
+  - Decide whether `Next.js local` (id 4) should stay on live.
+
 ## Next
+- **L1a-online**: approve production key registration (A or B), then one signed GET to `aipterp.com`
 - **T12a deploy**: needs `doa` edge function when feature is built out
 - **T11a deploy**: Apply migration, deploy quotations Edge Function, run initial materialization
 - T2a: Login page (status check, 5-attempt lockout, friendly error messages)

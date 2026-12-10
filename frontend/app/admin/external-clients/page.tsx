@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Chip, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
+  Alert, Box, Button, Chip, IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
@@ -348,6 +349,20 @@ function normalizeRow(row: Row): Row {
   return row;
 }
 
+const EMPTY_ROWS: Row[] = [];
+
+/** Loads one source through the admin API route (server-side signing). */
+async function fetchSource(src: string): Promise<Row[]> {
+  const response = await fetch(`/api/admin/external-clients?source=${encodeURIComponent(src)}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(body.error || 'Unable to load data.');
+  const list = body?.data?.data ?? body?.data ?? [];
+  return Array.isArray(list) ? list.map(normalizeRow) : [];
+}
+
 function formatCell(value: unknown, key: string): string {
   if (value === null || value === undefined || value === '') return '—';
   if (key === 'is_duplicate') return value ? 'Yes' : 'No';
@@ -393,51 +408,34 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 export default function ExternalDataPage() {
   const [source, setSource] = useState('all');
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const requestId = useRef(0);
   const debouncedQuery = useDebounced(query, 250);
+
+  // Cached per source: a source loaded before shows its rows at once while it refetches.
+  // Skeletons only appear when nothing is cached (isPending); a failed refetch keeps the cached rows.
+  const { data, error: queryError, isPending, isFetching, refetch } = useQuery({
+    queryKey: ['external-data', source],
+    queryFn: () => fetchSource(source),
+    staleTime: 0,
+  });
+  const rows = data ?? EMPTY_ROWS;
+  const loading = isPending;
+  const refreshing = isFetching && !isPending;
+  const error = queryError ? queryError.message || 'Unable to load data.' : '';
+  const reload = () => void refetch();
 
   const columns = COLUMNS[source] ?? COLUMNS.all;
   const dataColumns = useMemo(() => columns.filter((c) => c.key !== 'id'), [columns]);
   const sourceLabel = SOURCES.find((s) => s.key === source)?.label ?? source;
 
-  const load = useCallback(async (src: string) => {
-    const currentRequestId = ++requestId.current;
-    setLoading(true);
-    setError('');
-    setRows([]);
-    try {
-      const response = await fetch(`/api/admin/external-clients?source=${encodeURIComponent(src)}`, {
-        method: 'GET',
-        cache: 'no-store',
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(body.error || 'Unable to load data.');
-      const list = body?.data?.data ?? body?.data ?? [];
-      if (currentRequestId === requestId.current) {
-        setRows(Array.isArray(list) ? list.map(normalizeRow) : []);
-      }
-    } catch (cause) {
-      if (currentRequestId === requestId.current) {
-        setError(cause instanceof Error ? cause.message : 'Unable to load data.');
-      }
-    } finally {
-      if (currentRequestId === requestId.current) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     setPage(0);
     setQuery('');
     setSort(null);
-    void load(source);
-  }, [source, load]);
+  }, [source]);
 
   useEffect(() => {
     setPage(0);
@@ -483,8 +481,8 @@ export default function ExternalDataPage() {
     if (key === 'department' && value) {
       return (
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {String(value).split(', ').map((name) => (
-            <Chip key={name} label={name} size="small" color="primary" variant="outlined" />
+          {String(value).split(', ').map((name, index) => (
+            <Chip key={`${name}-${index}`} label={name} size="small" color="primary" variant="outlined" />
           ))}
         </Stack>
       );
@@ -553,7 +551,7 @@ export default function ExternalDataPage() {
             }}
           />
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => void load(source)} disabled={loading}>
+            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={reload} disabled={isFetching}>
               Refresh
             </Button>
             <DataTransfer
@@ -569,11 +567,16 @@ export default function ExternalDataPage() {
           <Alert
             severity="error"
             sx={{ m: 2 }}
-            action={<Button color="inherit" size="small" onClick={() => void load(source)}>Retry</Button>}
+            action={<Button color="inherit" size="small" onClick={reload} disabled={isFetching}>Retry</Button>}
           >
             {error}
           </Alert>
         )}
+
+        {/* Small refresh indicator: cached rows stay visible while the source reloads. */}
+        <Box sx={{ height: 4 }}>
+          {refreshing && <LinearProgress aria-label="Refreshing data" sx={{ height: 4 }} />}
+        </Box>
 
         {/* Table */}
         <TableContainer sx={{ maxHeight: { xs: 'none', md: 'calc(100vh - 340px)' }, minHeight: 240 }}>
