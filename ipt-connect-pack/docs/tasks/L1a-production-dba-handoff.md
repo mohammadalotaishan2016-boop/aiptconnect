@@ -1,5 +1,12 @@
 # Production DB handoff: `api_integrations` (AIP&T Laravel, aipterp.com)
 
+> **SUPERSEDED 2026-12-11 (user decision).** Production Next.js uses the **existing** `api_integrations` row 4
+> `Next.js local (rotated 2026-12-09)`, the same row that exists in local XAMPP and on live aipterp.com.
+> No new row, no v3 insert, no tinker. **Part B and the tinker plan are CANCELLED.**
+> **Do NOT deactivate id 4:** production depends on it. Deactivating id 3 `Postman Local` stays optional for later.
+> **Trade-off:** local and production share one credential, so revoking or rotating row 4 stops both at once.
+> See "Remaining production steps" at the end.
+
 Prepared 2026-12-09. No secrets in this file. Part A is **read-only** and can run now.
 Part B is a **write**. Do **not** run it until the project owner approves it in writing.
 
@@ -87,7 +94,10 @@ Neither should appear in production before Part B.
 
 ---
 
-## PART B: ADD THE `Next.js Production` INTEGRATION (**REQUIRES APPROVAL, do not run yet**)
+## PART B: ADD THE `Next.js Production` INTEGRATION (**CANCELLED 2026-12-11**)
+
+> **CANCELLED 2026-12-11:** production uses the existing row 4, which already works on live (HTTP 200), so no new row is needed.
+> The tinker plan for inserting the row is cancelled for the same reason. Do not run anything in Part B. Kept below for history only.
 
 What it does: adds **one new row**. The `partner` row and all other rows are not touched. Running it twice inserts nothing more.
 
@@ -179,6 +189,7 @@ Every statement filters on **both** `id` and `name`, so it can never touch `part
   - Local id-4 key: 200, 1753 groups. So the live database holds the local `api_integrations` rows (1 `partner`, 3 `Postman Local`, 4 `Next.js local`).
 - **Not verified:** the read-only hash query (Part A1) has not been run on live. There is no production DB access from this machine. No hash results from the DBA yet.
 - **Not done** (waiting for v3 to work): the SQL to disable ids 3 and 4, Amplify variables, deploy.
+  - **Changed 2026-12-11:** do **NOT** deactivate id 4, because production depends on it. Disabling id 3 `Postman Local` stays optional for later.
 
 ### 2026-12-10, 11:00 UTC: authentication investigation (read-only)
 
@@ -250,3 +261,24 @@ FROM aipter5_test.api_integrations WHERE name LIKE '%Next%';
 - **Expected for `Next.js Production`:** exactly 1 row, `is_active = 1`, `api_key_hash16 = b5a46a19aa60fb10`, `public_key_hash = 9496e6e3…414e3`, `api_key_len = 64`.
 - **Rows 1, 3, 4** should still be present and unchanged.
 - **`v3_rows = 0`** means the v3 insert is not in this database.
+
+### 2026-12-11: production uses row 4 (read-only checks)
+- **Local XAMPP `api_integrations`:** id 1 `partner` (key16 `01950798c7eb94ed`), id 3 `Postman Local` (key16 `c997d3bbc847c9f5`), id 4 `Next.js local` (key16 `94e7abed72dff7da`). All active, `allowed_ips` empty.
+- **`frontend/.env.local`:** `LARAVEL_API_KEY` and the private key match row 4 (key16 and public key hash both match).
+- **Signed GETs to `https://aipterp.com` with the row 4 key:**
+  - `/api/external/clients`: **200**, 1754 groups. Department labels are Patent, Accounting, Litigation only (no "Trademark"), so Laravel M1 `984d47532` and M2 `186006b7f` are **not on live**.
+  - `/api/external/data?source=requirements`: **200**, 720 rows. `approval_status` present on **0 of 720**, so L1d Laravel `9591aff10` is **not on live**.
+  - `countries`: 200 (260 rows). `procedures`: 200 (130 rows).
+- **Local Next.js now reads live data:** `frontend/.env.local` has `LARAVEL_API_URL=https://aipterp.com` (the old local Artisan value is kept as a comment).
+- **Exposed key:** the api_key the user pasted in chat is the `partner` row (id 1) key, ending `…cce7`. It cannot call the API without the partner private key, but the partner integration owner should consider rotating it.
+
+---
+
+## REMAINING PRODUCTION STEPS (2026-12-11)
+1. **Laravel on live:** upload the `ExternalDataController` commits `644f35f47`, `6c3d96e4c`, `984d47532`, `186006b7f`, `9591aff10` to aipterp.com.
+   Until `9591aff10` is on live, the client Requirements page shows **no rows**, because it hides rows without `approval_status`.
+2. **Amplify (preview branch first):** set `LARAVEL_API_URL=https://aipterp.com`, `LARAVEL_API_PATH=/api/external/clients`,
+   and `LARAVEL_API_KEY` + `LARAVEL_API_PRIVATE_KEY` with the same values as `frontend/.env.local` (row 4). Never paste them in chat or files.
+3. **Merge to main** only after the preview works.
+
+Trade-off: local and production share the row 4 credential, so revoking it stops both.

@@ -1226,6 +1226,7 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 **Open:**
 - Country/Procedure filters still list every value, even ones with no approved requirements. Narrow them?
 - Production: Laravel change must be uploaded to aipterp.com before deploy, or clients there will see no requirements (fail closed). L1b steps still pending.
+- **Checked 2026-12-11:** live aipterp.com returns no `approval_status` (0 of 720 rows), so the client Requirements page shows **no rows** when pointed at live (local `.env.local` now is).
 - L2a waits on the tenant to Laravel client mapping choice (A/B/C/D).
 
 ## L1e: client Requirements filters list approved values only (2026-12-11, branch: task/l1e-requirements-filters)
@@ -1234,3 +1235,18 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 **Tests (qa-tester, local):** `tsc` 0 errors. Signed GETs to local Laravel all 200: 4 of 20 rows approved, filters now list 4 countries and 4 procedures (was 20 and 20). Edge cases pass (no approved rows gives empty lists; unmatched names still listed; case variants listed once). Without login: route 401, page 307 to /login.
 **Not run:** lint (no ESLint config), real client login.
 **Open:** unmatched country names that differ only in case would list twice (not in today's data). Page shows "Loading requirements..." text instead of a skeleton (existing, against the speed rule).
+
+## L1b update (2026-12-11): production uses row 4 (branch: task/l1b-live-row4)
+**Decision (user):** production Next.js uses the existing Laravel `api_integrations` row 4 `Next.js local (rotated 2026-12-09)`, the same row on local XAMPP and live aipterp.com. No new row, no tinker, no v3 insert (Part B cancelled). Do NOT deactivate id 4. Disabling id 3 `Postman Local` is optional, later.
+**Trade-off:** local and production share one credential; revoking it stops both.
+**Verified (read-only, row 4 key, signed GETs to https://aipterp.com):**
+- `.env.local` key and private key match row 4 (key16 `94e7abed72dff7da`, public key hash matches).
+- `/api/external/clients` 200, 1754 groups; departments Patent, Accounting, Litigation only, so Laravel `984d47532` / `186006b7f` are not on live.
+- `source=requirements` 200, 720 rows, `approval_status` on 0 of 720, so L1d `9591aff10` is not on live. `countries` 200 (260), `procedures` 200 (130).
+- Local `.env.local` now has `LARAVEL_API_URL=https://aipterp.com` (old local value kept as a comment). Local Next.js reads live data.
+- The api_key pasted in chat is the `partner` row (id 1), ending `…cce7`, now exposed. It cannot call the API without the partner private key; the partner owner should consider rotating it.
+**Remaining production steps:**
+1. Upload Laravel `ExternalDataController` commits `644f35f47`, `6c3d96e4c`, `984d47532`, `186006b7f`, `9591aff10` to aipterp.com. Until `9591aff10` is live, client Requirements shows no rows.
+2. Amplify preview branch: `LARAVEL_API_URL=https://aipterp.com`, `LARAVEL_API_PATH=/api/external/clients`, `LARAVEL_API_KEY` + `LARAVEL_API_PRIVATE_KEY` same as `.env.local`.
+3. Merge to main only after the preview works.
+Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, Part B, VERIFICATION LOG, REMAINING PRODUCTION STEPS).
