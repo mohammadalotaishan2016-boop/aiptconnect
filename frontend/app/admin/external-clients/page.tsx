@@ -314,6 +314,7 @@ const COLUMNS: Record<string, { key: string; label: string }[]> = {
     { key: 'Requirements', label: 'Requirement' },
     { key: 'country', label: 'Country' },
     { key: 'procedure', label: 'Procedure' },
+    { key: 'approval_status', label: 'Status' },
     { key: 'created_at', label: 'Created' },
   ],
   access_control_ips: [

@@ -22,7 +22,12 @@ async function requireRequirementsView() {
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 
-type LaravelRequirement = { id: number | string; Requirements?: string | null; country?: string | null; procedure?: string | null; created_at?: string | null };
+type LaravelRequirement = {
+  id: number | string; Requirements?: string | null; country?: string | null; procedure?: string | null;
+  approval_status?: string | null; created_at?: string | null;
+};
+/** Clients see approved requirements only. A row without approval_status (older Laravel) is hidden: fail closed. */
+const isApproved = (row: LaravelRequirement) => row.approval_status?.trim().toLowerCase() === 'approved';
 type LaravelCountry = { id: number | string; country_name?: string | null; code?: string | null };
 type LaravelProcedure = { id: number | string; procedure_name?: string | null };
 const list = <T,>(body: { data: unknown }) => (Array.isArray(body.data) ? (body.data as T[]) : []);
@@ -49,7 +54,7 @@ export async function GET() {
     // Laravel requirements carry names only; link them to the lists by name (case-insensitive).
     const countryByName = new Map(countries.map(c => [key(c.name), c]));
     const procedureByName = new Map(procedures.map(p => [key(p.description), p]));
-    const data = list<LaravelRequirement>(requirementBody).map(row => {
+    const data = list<LaravelRequirement>(requirementBody).filter(isApproved).map(row => {
       const countryName = row.country?.trim() || '', procedureName = row.procedure?.trim() || '';
       const country = countryName ? countryByName.get(key(countryName)) ?? { id: countryName, name: countryName } : undefined;
       const procedure = procedureName ? procedureByName.get(key(procedureName)) ?? { id: procedureName, description: procedureName } : undefined;

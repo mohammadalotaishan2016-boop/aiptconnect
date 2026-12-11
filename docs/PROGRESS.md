@@ -1209,3 +1209,21 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - pm-lead edits `docs/` only; qa-tester is read-only (Read/Glob/Grep/Bash); others can edit code
 - database-engineer follows "Target confirmed" above; never writes to projects marked "do NOT write"
 - Next: use them per task, e.g. "use pm-lead to plan <task>", then "use qa-tester to verify"
+
+## L1d: client Requirements show approved only (2026-12-11, branch: task/l1d-requirements-approved, both repos)
+**Decisions (defaults accepted by user):**
+- Clients see only Laravel requirements with `approval_status = 'approved'`. A missing status hides the row (fail closed).
+- Admin External Data still shows every row, now with a Status column.
+- "Manage records" on the client page unchanged. Uncommitted files in `D:\AIPT` left alone.
+**Changed:**
+- Laravel `ExternalDataController::requirements()`: also SELECTs `requirments.approval_status` (no filter, SELECT only).
+- `frontend/app/api/client/requirements/route.ts`: `.filter(isApproved)` before mapping; status is not sent to the browser.
+- `frontend/app/admin/external-clients/page.tsx`: Status column for the requirements source.
+**Tests (qa-tester, local):**
+- `php -l` clean. Signed GET `source=requirements`: 200, 20 rows, all with status (approved 4, pending 8, disapproved 8). The client route keeps 4.
+- `tsc --noEmit` 0 errors. Without login: route 401, both pages 307 to /login.
+- **Not run:** lint (`next lint` has no ESLint config and prompts interactively); real client login check (needs `CHECK_CLIENT_EMAIL`/`CHECK_CLIENT_PASSWORD`).
+**Open:**
+- Country/Procedure filters still list every value, even ones with no approved requirements. Narrow them?
+- Production: Laravel change must be uploaded to aipterp.com before deploy, or clients there will see no requirements (fail closed). L1b steps still pending.
+- L2a waits on the tenant to Laravel client mapping choice (A/B/C/D).
