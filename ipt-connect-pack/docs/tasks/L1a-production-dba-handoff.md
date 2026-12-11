@@ -276,7 +276,9 @@ FROM aipter5_test.api_integrations WHERE name LIKE '%Next%';
 
 ## REMAINING PRODUCTION STEPS (2026-12-11)
 1. **Laravel on live:** upload the `ExternalDataController` commits `644f35f47`, `6c3d96e4c`, `984d47532`, `186006b7f`, `9591aff10` to aipterp.com.
-   Until `9591aff10` is on live, the client Requirements page shows **no rows**, because it hides rows without `approval_status`.
+   **Before uploading `9591aff10`**, run on live (read-only): `SHOW COLUMNS FROM requirments LIKE 'approval_status';`
+   If it returns no row, do NOT upload `9591aff10`: the requirements source would fail with an unknown-column error. Tell the project owner.
+   Since L1f (2026-12-11), while live sends no `approval_status`, clients see **all** live requirements; after `9591aff10`, approved only.
 2. **Amplify (preview branch first):** set `LARAVEL_API_URL=https://aipterp.com`, `LARAVEL_API_PATH=/api/external/clients`,
    and `LARAVEL_API_KEY` + `LARAVEL_API_PRIVATE_KEY` with the same values as `frontend/.env.local` (row 4). Never paste them in chat or files.
 3. **Merge to main** only after the preview works.
