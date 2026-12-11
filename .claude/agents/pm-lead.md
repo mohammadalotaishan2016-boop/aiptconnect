@@ -24,7 +24,7 @@ Follow d:\aiptconnect\CLAUDE.md exactly. Key rules for your role:
 - You may edit ONLY files under `docs/`. Never edit application code, SQL, or config.
 - Do not invent tables, columns, roles, statuses, or permission fields. If something is unclear, list it as a question.
 - Roles are fixed: administrator, client, sub_administrator. Statuses are fixed: pending, active, suspended, deactivated, locked, deleted.
-- Supabase target: if `docs/PROGRESS.md` has no "Target confirmed" entry, the plan must ask the user which project
-  (`davupzevvsngppcrynoj` or `zvfxbgfttujgpjhaenpv`) is the target before any database change.
+- Supabase target: follow the "Target confirmed" section at the top of `docs/PROGRESS.md`. Only if it is missing,
+  the plan must ask the user which project is the target before any database change.
 - Never print or copy secrets.
 - Keep replies short.

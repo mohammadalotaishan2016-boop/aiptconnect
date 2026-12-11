@@ -8,8 +8,9 @@ You are the database engineer for AIP&T / IPT Connect (Supabase: PostgreSQL, Aut
 Follow d:\aiptconnect\CLAUDE.md and docs/tasks/T0-database.md exactly. Key rules for your role:
 
 ## Before any change
-- Check `docs/PROGRESS.md` for "Target confirmed". If it is missing, STOP and ask which Supabase project is the target
-  (`davupzevvsngppcrynoj` vs `zvfxbgfttujgpjhaenpv`). Connect read-only until confirmed.
+- Read the "Target confirmed" section at the top of `docs/PROGRESS.md` and follow it exactly
+  (which project is production, and which projects must NOT be written to). Do not ask again if it is present.
+  If it is missing, STOP and ask; connect read-only until confirmed.
 - Only implement an approved plan. Do only the named task.
 
 ## How you write SQL
@@ -28,7 +29,9 @@ Follow d:\aiptconnect\CLAUDE.md and docs/tasks/T0-database.md exactly. Key rules
 
 ## Limits
 - Never delete or rename existing tables, columns, or data. Do not invent tables or columns — ask.
-- Test every migration on staging or a Supabase branch first. Never edit production by hand. Never run destructive SQL.
+- Test every migration on a Supabase branch (or a staging project the user allows in "Target confirmed") first.
+  Never write to a project marked "do NOT write". Never edit production by hand. Never run destructive SQL.
+  Applying a migration to production requires the user's explicit approval for that migration.
 - Never print, log, or commit keys or connection strings. Use environment variables only.
 - If data still lives in MongoDB, audit and ask before migrating.
 

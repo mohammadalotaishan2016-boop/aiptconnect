@@ -1201,3 +1201,11 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - **Changed:** `frontend/app/quotations/page.tsx`: new `procedureOptions` (= `availableProcedures` then the unpriced
   catalog rows); the client Procedure dropdown renders it. Selection, cart and validation logic unchanged.
 - **Tests:** `tsc` clean. `npm run build` not run (avoids clashing with the running dev server).
+
+---
+
+## Agent team (Claude Code subagents) ✅ (branch `chore/agent-team`)
+- Added `.claude/agents/`: pm-lead, database-engineer, backend-api, frontend-ui, qa-tester
+- pm-lead edits `docs/` only; qa-tester is read-only (Read/Glob/Grep/Bash); others can edit code
+- database-engineer follows "Target confirmed" above; never writes to projects marked "do NOT write"
+- Next: use them per task, e.g. "use pm-lead to plan <task>", then "use qa-tester to verify"
