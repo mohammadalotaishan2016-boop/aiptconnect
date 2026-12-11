@@ -1227,3 +1227,10 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 - Country/Procedure filters still list every value, even ones with no approved requirements. Narrow them?
 - Production: Laravel change must be uploaded to aipterp.com before deploy, or clients there will see no requirements (fail closed). L1b steps still pending.
 - L2a waits on the tenant to Laravel client mapping choice (A/B/C/D).
+
+## L1e: client Requirements filters list approved values only (2026-12-11, branch: task/l1e-requirements-filters)
+**Decision (user):** Country and Procedure filters list only values used by at least one approved requirement.
+**Changed:** `frontend/app/api/client/requirements/route.ts` builds `countries`/`procedures` from the approved rows (deduplicated by id). The page is unchanged.
+**Tests (qa-tester, local):** `tsc` 0 errors. Signed GETs to local Laravel all 200: 4 of 20 rows approved, filters now list 4 countries and 4 procedures (was 20 and 20). Edge cases pass (no approved rows gives empty lists; unmatched names still listed; case variants listed once). Without login: route 401, page 307 to /login.
+**Not run:** lint (no ESLint config), real client login.
+**Open:** unmatched country names that differ only in case would list twice (not in today's data). Page shows "Loading requirements..." text instead of a skeleton (existing, against the speed rule).

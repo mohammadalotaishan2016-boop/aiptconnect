@@ -68,7 +68,13 @@ export async function GET() {
         procedure,
       };
     });
-    return NextResponse.json({ data, countries, procedures }, { headers });
+    // Filters list only the countries and procedures used by at least one approved requirement.
+    const used = <T extends { id: string },>(items: T[]) => [...new Map(items.map(item => [item.id, item])).values()];
+    return NextResponse.json({
+      data,
+      countries: used(data.flatMap(r => (r.country ? [r.country] : []))),
+      procedures: used(data.flatMap(r => (r.procedure ? [r.procedure] : []))),
+    }, { headers });
   } catch (cause) {
     const { error, status } = laravelErrorResponse(cause, 'client requirements route');
     return NextResponse.json({ error }, { status, headers });
