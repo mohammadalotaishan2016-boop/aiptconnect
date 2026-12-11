@@ -9,6 +9,18 @@ export class LaravelApiError extends Error {
 }
 
 /**
+ * Rebuilds a PEM key however it was pasted (literal \n, real line breaks, spaces instead of line breaks,
+ * surrounding quotes) into a standard PEM, so a hosting console's formatting cannot break signing.
+ */
+export function normalizePrivateKey(value: string | undefined): string {
+  const raw = (value ?? '').replace(/\\n/g, '\n').trim().replace(/^"+|"+$/g, '').trim();
+  const pem = raw.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!pem) return raw;
+  const body = pem[2].replace(/\s+/g, '').match(/.{1,64}/g)?.join('\n') ?? '';
+  return `-----BEGIN ${pem[1]}-----\n${body}\n-----END ${pem[1]}-----\n`;
+}
+
+/**
  * Signed GET to the Laravel external API (server-only).
  * `source = 'all'` calls LARAVEL_API_PATH (/api/external/clients); any other source calls
  * /api/external/data?source=X. Laravel 5xx details are logged server-side, never returned.
@@ -17,7 +29,7 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
   const apiBase = process.env.LARAVEL_API_URL?.trim().replace(/\/+$/, '');
   const configuredPath = process.env.LARAVEL_API_PATH?.trim();
   const apiKey = process.env.LARAVEL_API_KEY?.trim();
-  const privateKey = process.env.LARAVEL_API_PRIVATE_KEY?.replace(/\\n/g, '\n').trim();
+  const privateKey = normalizePrivateKey(process.env.LARAVEL_API_PRIVATE_KEY);
   if (!apiBase || !configuredPath || !apiKey || !privateKey) {
     throw new LaravelApiError('External data is not configured yet.', 503);
   }

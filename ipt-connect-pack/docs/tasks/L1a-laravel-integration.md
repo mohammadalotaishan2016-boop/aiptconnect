@@ -5,20 +5,7 @@
 
 ## 1. CURRENT DEVELOPMENT PRIORITY
 
-IMPORTANT: LOCAL DEVELOPMENT ONLY.
-
-We will first integrate and test the existing Laravel application with the existing Next.js application using the Laravel Artisan development server.
-
-Do NOT use XAMPP Apache as the primary Laravel API server during this phase.
-
-Do NOT use this URL for the current integration:
-
-`http://localhost/AIPT/public/api/external/clients`
-
-The primary and approved local Laravel API endpoint for this development phase is:
-
-`http://127.0.0.1:8000/api/external/clients`
-
+bugoy 
 ## 2. PROJECT DIRECTORIES
 
 Laravel:

@@ -1272,3 +1272,11 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **Tests (qa-tester):** `php -l` clean; SQL matches the migrations. Local signed GET 200 with 0 rows (no local table). Live returns 400 "Invalid source" (not uploaded), mapped to an empty section. Mapping tests pass. Guard refactor identical; permission regression script passes. `tsc` 0 errors. Without login: updates 401, requirements 401, page 307.
 **Not verified (no data):** real rows, filters and the country join; animation and layout in a browser with data. Local XAMPP has no `portal_client_updates` table; live needs `45b77a48f` uploaded.
 **Open:** date shown in the browser's timezone (can be off by a day near midnight); list items show with a blank line between them; targeted updates wait for L2a.
+
+## L1h: Laravel private key accepted in any pasted format (2026-12-11, branch: task/l1h-private-key-format, from origin/main)
+**Why:** production Requirements failed. Amplify first had the partner `LARAVEL_API_KEY` (fixed by the user to the row 4 key). The Amplify private key showed `-----END PRIVATE KEY-----` after a space, which Node cannot load (tested: ERR_OSSL_UNSUPPORTED).
+**Changed:** `frontend/src/lib/laravel-api.ts` adds `normalizePrivateKey()`: rebuilds a standard PEM from literal `\n`, real line breaks, CRLF, spaces, quotes or one unbroken body line.
+**Tests:** 9 of 9 paste formats sign identically to the original key; the real `.env.local` key gives the same signature with the old and new loader; empty input still gives "not configured"; `tsc` 0 errors.
+**To go live:** merge this branch into main, then Amplify builds. Check the client Requirements page.
+**Security (open):** the user's Amplify screenshots exposed a full private key (not row 4), parts of the row 4 private key, the partner api_key, and the Supabase service-role key, secret key and DB password. Rotate the Supabase secrets, then plan a new production Laravel key pair and deactivate exposed rows.
+**AWS:** the claude.ai AWS connector could not be used from this session (sign-in refused), so Amplify build status and logs were not checked.
