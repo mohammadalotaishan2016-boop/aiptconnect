@@ -1250,3 +1250,13 @@ Next.js server code read `LARAVEL_API_*`, and `LARAVEL_API_URL` pointed at XAMPP
 2. Amplify preview branch: `LARAVEL_API_URL=https://aipterp.com`, `LARAVEL_API_PATH=/api/external/clients`, `LARAVEL_API_KEY` + `LARAVEL_API_PRIVATE_KEY` same as `.env.local`.
 3. Merge to main only after the preview works.
 Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, Part B, VERIFICATION LOG, REMAINING PRODUCTION STEPS).
+
+## L1f: Requirements as plain text, shown from live (2026-12-11, branch: task/l1f-requirements-plain-text)
+**Decisions (user):** plain text, not HTML. While live sends no `approval_status`, clients see all live requirements; once the field exists, approved only. Before uploading Laravel `9591aff10` to live, the DBA must check `SHOW COLUMNS FROM requirments LIKE 'approval_status';` (if missing, that upload would break the requirements source).
+**Changed:**
+- `frontend/src/lib/plain-text.ts` (shared): for HTML input only, Word list markers become "• ", Word comments/`<xml>` removed, raw line breaks are spaces, table rows with 2+ cells become "a | b" lines, empty trailing cells and stray "·" removed. Plain-text input is unchanged.
+- `frontend/app/admin/external-clients/page.tsx`: `Requirements` converted once on load (table, search, sort, Excel/PDF).
+- `frontend/app/api/client/requirements/route.ts`: sends plain text; new approval rule.
+**Tests (qa-tester + main session, live read-only):** 720 rows, 0 leftover tags/entities/Word junk, 0 empty. Payload 11.5 MB HTML to about 361 KB text. Run-together bullets fixed (496 rows to 1). 17 of 17 plain inputs unchanged. Approval rule passes mock cases. Client route on live: 720 rows, 178 countries, 61 procedures. `tsc` 0 errors.
+**Not run:** lint (no ESLint config); logged-out 401/307 (dev server was not running); real client login.
+**Open:** 110 images in the Word text are dropped. If Laravel later sends `approval_status` as null on every row, clients see none (fail closed).

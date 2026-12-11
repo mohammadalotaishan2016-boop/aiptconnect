@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '../../../../src/lib/guards';
 import { defaultClientPermissions, type ClientPermissions } from '../../../../src/lib/client-permissions';
 import { laravelErrorResponse, laravelGet } from '../../../../src/lib/laravel-api';
+import { toPlainText } from '../../../../src/lib/plain-text';
 import { createServerClient } from '../../../../src/lib/supabase/server';
 
 /** Same rules as the requirements Edge Function: administrator, or a client with requirements.view. */
@@ -26,7 +27,7 @@ type LaravelRequirement = {
   id: number | string; Requirements?: string | null; country?: string | null; procedure?: string | null;
   approval_status?: string | null; created_at?: string | null;
 };
-/** Clients see approved requirements only. A row without approval_status (older Laravel) is hidden: fail closed. */
+/** Once Laravel sends approval_status, clients see approved requirements only; a row missing it is hidden. */
 const isApproved = (row: LaravelRequirement) => row.approval_status?.trim().toLowerCase() === 'approved';
 type LaravelCountry = { id: number | string; country_name?: string | null; code?: string | null };
 type LaravelProcedure = { id: number | string; procedure_name?: string | null };
@@ -54,7 +55,10 @@ export async function GET() {
     // Laravel requirements carry names only; link them to the lists by name (case-insensitive).
     const countryByName = new Map(countries.map(c => [key(c.name), c]));
     const procedureByName = new Map(procedures.map(p => [key(p.description), p]));
-    const data = list<LaravelRequirement>(requirementBody).filter(isApproved).map(row => {
+    const requirementRows = list<LaravelRequirement>(requirementBody);
+    // Older Laravel (live today) sends no approval_status at all: show every row until the approval field is deployed.
+    const hasApprovalField = requirementRows.some(row => 'approval_status' in row);
+    const data = requirementRows.filter(row => !hasApprovalField || isApproved(row)).map(row => {
       const countryName = row.country?.trim() || '', procedureName = row.procedure?.trim() || '';
       const country = countryName ? countryByName.get(key(countryName)) ?? { id: countryName, name: countryName } : undefined;
       const procedure = procedureName ? procedureByName.get(key(procedureName)) ?? { id: procedureName, description: procedureName } : undefined;
@@ -62,7 +66,8 @@ export async function GET() {
         id: String(row.id),
         country_id: country?.id ?? '',
         procedure_id: procedure?.id ?? null,
-        description: row.Requirements ?? '',
+        // Laravel stores Word HTML; send readable text (also much smaller than the HTML).
+        description: toPlainText(row.Requirements),
         created_at: row.created_at ?? null,
         country,
         procedure,

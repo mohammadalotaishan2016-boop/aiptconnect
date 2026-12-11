@@ -10,6 +10,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DataTransfer from '../../../src/components/DataTransfer';
+import { toPlainText } from '../../../src/lib/plain-text';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -341,6 +342,8 @@ const LONG_TEXT_KEYS = new Set(['description', 'discription', 'detail', 'comment
  * the table, search, sort and export all use the same value.
  */
 function normalizeRow(row: Row): Row {
+  // Laravel requirements are Word HTML: convert once on load so the table, search, sort and exports use readable text.
+  if (typeof row.Requirements === 'string') row = { ...row, Requirements: toPlainText(row.Requirements) };
   if (row.department == null && Array.isArray(row.departments)) {
     const names = row.departments
       .map((item) => (item && typeof item === 'object' && 'department' in item ? String((item as Row).department) : ''))
