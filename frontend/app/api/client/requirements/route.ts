@@ -1,24 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireRole } from '../../../../src/lib/guards';
-import { defaultClientPermissions, type ClientPermissions } from '../../../../src/lib/client-permissions';
+import { requireClientPageView } from '../../../../src/lib/client-page-guard';
 import { laravelErrorResponse, laravelGet } from '../../../../src/lib/laravel-api';
 import { toPlainText } from '../../../../src/lib/plain-text';
-import { createServerClient } from '../../../../src/lib/supabase/server';
-
-/** Same rules as the requirements Edge Function: administrator, or a client with requirements.view. */
-async function requireRequirementsView() {
-  const { user, profile } = await requireRole(['administrator', 'client']);
-  if (profile.role === 'administrator') return;
-  const supabase = await createServerClient();
-  const [{ data: own }, permissionSet] = await Promise.all([
-    supabase.from('profiles').select('client_id').eq('id', user.id).maybeSingle(),
-    supabase.from('client_permission_sets').select('permissions').eq('user_id', user.id).maybeSingle(),
-  ]);
-  if (!own?.client_id) throw Object.assign(Error('An approved, active client account is required.'), { status: 403 });
-  if (permissionSet.error) throw Object.assign(Error('Client permissions could not be verified.'), { status: 403 });
-  const permissions = (permissionSet.data?.permissions as ClientPermissions | null) ?? defaultClientPermissions();
-  if (!permissions.requirements?.view) throw Object.assign(Error('You do not have view permission for this page.'), { status: 403 });
-}
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -41,7 +24,8 @@ const key = (value: string) => value.trim().toLocaleLowerCase();
  */
 export async function GET() {
   try {
-    await requireRequirementsView();
+    // Same rules as the requirements Edge Function: administrator, or a client with requirements.view.
+    await requireClientPageView('requirements');
     // One round trip each, in parallel: requirements plus the full country and procedure lists for the filters.
     const [requirementBody, countryBody, procedureBody] = await Promise.all([
       laravelGet('requirements'), laravelGet('countries'), laravelGet('procedures'),

@@ -1260,3 +1260,15 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **Tests (qa-tester + main session, live read-only):** 720 rows, 0 leftover tags/entities/Word junk, 0 empty. Payload 11.5 MB HTML to about 361 KB text. Run-together bullets fixed (496 rows to 1). 17 of 17 plain inputs unchanged. Approval rule passes mock cases. Client route on live: 720 rows, 178 countries, 61 procedures. `tsc` 0 errors.
 **Not run:** lint (no ESLint config); logged-out 401/307 (dev server was not running); real client login.
 **Open:** 110 images in the Word text are dropped. If Laravel later sends `approval_status` as null on every row, clients see none (fail closed).
+
+## L1g: Client Updates from Laravel on client Notifications (2026-12-11, branch: task/l1g-client-updates, both repos)
+**Decisions (user, defaults):** show only updates sent to all clients until L2a; new section above the News Feed (kept); News Feed spinner replaced by skeleton; animation = staggered fade and slide-up (off with reduced motion); "requires acknowledgement" is a label only (no write).
+**Changed:**
+- Laravel `45b77a48f`: new read-only source `portal_client_updates` (published, not deleted, audience='all', newest first, max 500; section/country only if those columns exist; empty list if the table is missing). Never returns created_by, targets or acknowledgements.
+- `frontend/src/lib/client-page-guard.ts`: shared `requireClientPageView(page)`, now used by the requirements route too (same behaviour).
+- `frontend/app/api/client/updates/route.ts`: guard 'notifications'; plain text; Laravel 400 (source not on live yet) returns an empty list.
+- `frontend/src/components/ClientUpdatesFeed.tsx`, `notifications/client-updates.css`, `notifications/page.tsx`: Requirements card design, skeleton, Read more, Show more (6 at a time), animation.
+- `ClientNewsFeed.tsx` + `newsfeed.css`: skeleton instead of spinner.
+**Tests (qa-tester):** `php -l` clean; SQL matches the migrations. Local signed GET 200 with 0 rows (no local table). Live returns 400 "Invalid source" (not uploaded), mapped to an empty section. Mapping tests pass. Guard refactor identical; permission regression script passes. `tsc` 0 errors. Without login: updates 401, requirements 401, page 307.
+**Not verified (no data):** real rows, filters and the country join; animation and layout in a browser with data. Local XAMPP has no `portal_client_updates` table; live needs `45b77a48f` uploaded.
+**Open:** date shown in the browser's timezone (can be off by a day near midnight); list items show with a blank line between them; targeted updates wait for L2a.

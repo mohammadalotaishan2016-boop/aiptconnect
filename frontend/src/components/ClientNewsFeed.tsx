@@ -92,7 +92,7 @@ export default function ClientNewsFeed() {
         <h1>News Feed</h1>
         {items.length > 3 && <button type="button" className="client-newsfeed-view-all" onClick={() => setExpanded(value => !value)}>{expanded ? 'Show Less' : 'View All'}<span aria-hidden="true">→</span></button>}
       </header>
-      {loading ? <div className="client-newsfeed-state" role="status"><span className="client-newsfeed-spinner" />Loading news announcements...</div>
+      {loading ? <div className="client-newsfeed-cards" role="status" aria-label="Loading news announcements">{[0, 1, 2].map(index => <div key={index} className="client-newsfeed-card client-newsfeed-skeleton" aria-hidden="true" />)}</div>
         : error ? <div className="client-newsfeed-state is-error" role="alert"><p>{error}</p><button type="button" onClick={() => void load()}>Retry</button></div>
         : !items.length ? <div className="client-newsfeed-state"><span className="client-newsfeed-empty-icon">i</span><p>No news announcements are currently available.</p></div>
         : <>

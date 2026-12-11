@@ -1,0 +1,22 @@
+// Server-only: reads the caller's profile and client permission set with the cookie session.
+import { requireRole } from './guards';
+import { defaultClientPermissions, type ClientPermissions, type PermissionPage } from './client-permissions';
+import { createServerClient } from './supabase/server';
+
+/**
+ * Allows an administrator, or a client whose permission set (shared permission map) has `view` on `page`.
+ * Throws an Error with status 401/403 and a friendly message otherwise.
+ */
+export async function requireClientPageView(page: PermissionPage) {
+  const { user, profile } = await requireRole(['administrator', 'client']);
+  if (profile.role === 'administrator') return;
+  const supabase = await createServerClient();
+  const [{ data: own }, permissionSet] = await Promise.all([
+    supabase.from('profiles').select('client_id').eq('id', user.id).maybeSingle(),
+    supabase.from('client_permission_sets').select('permissions').eq('user_id', user.id).maybeSingle(),
+  ]);
+  if (!own?.client_id) throw Object.assign(Error('An approved, active client account is required.'), { status: 403 });
+  if (permissionSet.error) throw Object.assign(Error('Client permissions could not be verified.'), { status: 403 });
+  const permissions = (permissionSet.data?.permissions as ClientPermissions | null) ?? defaultClientPermissions();
+  if (!permissions[page]?.view) throw Object.assign(Error('You do not have view permission for this page.'), { status: 403 });
+}

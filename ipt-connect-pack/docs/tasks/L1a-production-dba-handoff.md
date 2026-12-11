@@ -275,7 +275,8 @@ FROM aipter5_test.api_integrations WHERE name LIKE '%Next%';
 ---
 
 ## REMAINING PRODUCTION STEPS (2026-12-11)
-1. **Laravel on live:** upload the `ExternalDataController` commits `644f35f47`, `6c3d96e4c`, `984d47532`, `186006b7f`, `9591aff10` to aipterp.com.
+1. **Laravel on live:** upload the `ExternalDataController` commits `644f35f47`, `6c3d96e4c`, `984d47532`, `186006b7f`, `9591aff10`, `45b77a48f` to aipterp.com.
+   `45b77a48f` (L1g) adds the read-only `portal_client_updates` source for the client Notifications page. Until it is on live, that section shows "No client updates are available yet."
    **Before uploading `9591aff10`**, run on live (read-only): `SHOW COLUMNS FROM requirments LIKE 'approval_status';`
    If it returns no row, do NOT upload `9591aff10`: the requirements source would fail with an unknown-column error. Tell the project owner.
    Since L1f (2026-12-11), while live sends no `approval_status`, clients see **all** live requirements; after `9591aff10`, approved only.

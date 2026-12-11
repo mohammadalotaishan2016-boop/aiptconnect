@@ -1,0 +1,22 @@
+/* Client Updates section: reuses the Requirements card design (client-requirements.css); only additions here. */
+.client-updates { min-height: 0; padding-bottom: 8px; }
+.client-updates .requirements-header h2 { margin: 0; color: var(--req-ink); font-size: 28px; line-height: 1.25; font-weight: 700; }
+.client-update-date { color: var(--req-muted); font-size: 14px; }
+.client-update-text { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.client-update-body { padding-top: 8px; border-top: 1px solid var(--req-border); }
+.client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-brand); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+/* Data goes up smoothly: each card fades in and slides up, staggered (delay capped after 8 cards). */
+.client-update-card { animation: client-update-rise .32s ease-out both; animation-delay: calc(min(var(--i, 0), 8) * 60ms); }
+@keyframes client-update-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* Skeleton cards while loading (no spinner). */
+.client-update-skeleton { display: grid; grid-template-columns: 1fr; gap: 10px; min-height: 104px; }
+.client-update-skeleton span { display: block; height: 16px; border-radius: 6px; background: linear-gradient(90deg, var(--req-tint) 25%, var(--req-tint-strong) 50%, var(--req-tint) 75%); background-size: 200% 100%; animation: client-update-shimmer 1.2s linear infinite; }
+.client-update-skeleton span:first-child { width: 40%; }
+.client-update-skeleton span:last-child { width: 85%; }
+@keyframes client-update-shimmer { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .client-update-card, .client-update-skeleton span { animation: none; }
+}
