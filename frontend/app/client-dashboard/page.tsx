@@ -12,7 +12,7 @@ const destinations: { key: string; label: string; href: string }[] = [
   { key: 'statements', label: 'Statements', href: '/client-dashboard/statements' },
   { key: 'poa', label: 'POA', href: '/client-dashboard/poa' },
   { key: 'projects', label: 'Project', href: '/client-dashboard/projects' },
-  { key: 'notifications', label: 'News Feed', href: '/client-dashboard/notifications' },
+  { key: 'notifications', label: 'Notifications', href: '/client-dashboard/notifications' },
   { key: 'doa', label: 'DOA', href: '/client-dashboard/doa' },
 ];
 const displayLabels: Record<string, string> = {
@@ -22,7 +22,7 @@ const displayLabels: Record<string, string> = {
   statements: 'Statements',
   poa: 'Power of Attorney',
   projects: 'Your Projects',
-  notifications: 'News Feed',
+  notifications: 'Notifications',
   doa: 'Deed of Assignment',
 };
 type TutorialLink = { card_key: string; title: string; url: string };
@@ -215,7 +215,7 @@ export default function ClientDashboardPage() {
     statements: { en: 'Statements', ar: 'الكشوفات', zh: '账单' },
     poa: { en: 'POA', ar: 'التوكيل', zh: '授权书' },
     projects: { en: 'Your Work', ar: 'أعمالك', zh: '您的项目' },
-    notifications: { en: 'News Feed', ar: 'الإشعارات', zh: '通知' },
+    notifications: { en: 'Notifications', ar: 'الإشعارات', zh: '通知' },
     doa: { en: 'DOA', ar: 'سند التنازل', zh: '转让契约' },
   };
   const uiLabels = {

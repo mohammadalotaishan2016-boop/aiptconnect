@@ -6,9 +6,22 @@
 .client-update-body { padding-top: 8px; border-top: 1px solid var(--req-border); }
 .client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-brand); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 
-/* Data goes up smoothly: each card fades in and slides up, staggered (delay capped after 8 cards). */
-.client-update-card { animation: client-update-rise .32s ease-out both; animation-delay: calc(min(var(--i, 0), 8) * 60ms); }
-@keyframes client-update-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* Data goes up slowly: each card fades in and slides up, one after another (delay capped after 8 cards). */
+.client-update-card { animation: client-update-rise .7s cubic-bezier(.22,.61,.36,1) both; animation-delay: calc(min(var(--i, 0), 8) * 120ms); }
+.client-update-body { animation: client-update-rise .6s cubic-bezier(.22,.61,.36,1) both; }
+@keyframes client-update-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+/* Search, filters, flags and pagination (reuse the Requirements filter card; only additions here). */
+.client-updates-filters { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+.client-updates-search { display: flex; height: 44px; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--req-border); border-radius: 8px; background: #fff; font-weight: 400; }
+.client-updates-search:focus-within { border-color: var(--req-brand); }
+.client-updates-search svg { width: 17px; height: 17px; flex: none; color: var(--req-brand); }
+.client-updates-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--req-ink); font: inherit; }
+.client-updates .reference-country { gap: 7px; padding: 4px 10px 4px 6px; font-size: 14px; }
+.client-updates .reference-country img { width: 24px; height: 17px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+.client-updates .aipt-pagination { margin-top: 18px; }
+@media (max-width: 900px) { .client-updates-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .client-updates-filters { grid-template-columns: minmax(0, 1fr); } }
 
 /* Skeleton cards while loading (no spinner). */
 .client-update-skeleton { display: grid; grid-template-columns: 1fr; gap: 10px; min-height: 104px; }
@@ -18,5 +31,5 @@
 @keyframes client-update-shimmer { to { background-position: -200% 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .client-update-card, .client-update-skeleton span { animation: none; }
+  .client-update-card, .client-update-body, .client-update-skeleton span { animation: none; }
 }
