@@ -1319,3 +1319,10 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **Next (each needs separate approval):** run the migration and `client_laravel_links.sql` on an isolated Supabase branch; then Phase 2 (decisions D7–D11).
 **Tech debt (separate task):** ESLint setup.
 
+
+## L4b client News Feed redesign (2026-12-12, approved by the user; committed locally, not pushed)
+**Branch:** `task/l4b-newsfeed-search-filter` (from `task/l3a-phase1-laravel-links`), commit `L4b: client News Feed search, filters, pagination, small flags, slide-up details`.
+**Decisions (user):** remove the large flag image ("image 1") from cards and details; remove the record metadata block at the bottom of News Details (News ID, Service ID, Last updated, Countries, Country record IDs).
+**Changed (front end only):** `frontend/src/components/ClientNewsFeed.tsx`, `frontend/app/client-dashboard/notifications/newsfeed.css`. Small flag (from `flag_url`, code fallback) beside country names; debounced search (title, text, country, service); Country and Service filters; Newest/Oldest sort; Clear filters; "Showing x–y of n"; numbered pagination, 5 per page (replaces View All); slow staggered slide-up on detail sections and cards (off with reduced motion). No database, API or Edge Function change.
+**Tests:** `tsc` no errors in the changed file. Lint unavailable (no ESLint config). Not checked in a browser (needs a signed-in client with news data).
+**Known limit:** search, filters and pages run in the browser on the items `news-feed` returns. If news grows to hundreds, move search and paging into the `news-feed` Edge Function (separate task; its source is not in this repo).
