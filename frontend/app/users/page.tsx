@@ -4,6 +4,8 @@ import ActionIcon from '../../src/components/ActionIcon';
 import InviteClientUserModal from '../../src/components/InviteClientUserModal';
 import InviteUserModal from '../../src/components/InviteUserModal';
 import DeviceManagementPanel from '../../src/components/DeviceManagementPanel';
+import LaravelLinksPanel from '../../src/components/LaravelLinksPanel';
+import './laravel-links.css';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
@@ -90,6 +92,7 @@ export default function UsersPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [devicePanelUserId, setDevicePanelUserId] = useState<string | null>(null);
+  const [linkUser, setLinkUser] = useState<User | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteUserOpen, setInviteUserOpen] = useState(false);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -108,8 +111,10 @@ export default function UsersPage() {
       if (!response.ok) throw Error(body.error || 'Unable to load users.');
       setUsers(body as User[]);
       setError('');
+      return body as User[];
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load users.');
+      return null;
     } finally {
       setLoading(false);
     }
@@ -209,7 +214,12 @@ export default function UsersPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw Error(body.error || 'Unable to update user.');
       setNotice(payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message);
-      await load();
+      const refreshed = await load();
+      // L3a: after approving a client, ask the administrator to confirm its Laravel records (optional; can be done later).
+      if (payload.approval_status === 'approved' && user.role === 'client') {
+        const approved = refreshed?.find((item) => item.id === user.id);
+        if (approved?.client_id) setLinkUser(approved);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to update user.');
     } finally {
@@ -584,6 +594,7 @@ export default function UsersPage() {
                           <div className="user-actions">
                           <button type="button" onClick={() => setReviewUser(user)}>Review</button>
                           <button type="button" onClick={() => setDevicePanelUserId(user.id)}>View Devices</button>
+                          {user.role === 'client' && user.approval_status === 'approved' && user.client_id && <button type="button" onClick={() => setLinkUser(user)}>Laravel links</button>}
                           {user.id !== currentUserId && <button type="button" onClick={() => openEdit(user)}>Edit</button>}
                           {user.role !== 'administrator' && <button type="button" disabled={Boolean(busy) || !user.deletion_supported || user.deletion_policy !== 'non_admin_only' || !currentUserId || user.id === currentUserId} onClick={() => { setDeleteUser(user); setForceDelete(true); setConfirmEmail(''); setDeleteError(''); }}><ActionIcon name="delete" />Force Delete</button>}
                           {user.approval_status !== 'approved' && (
@@ -708,6 +719,7 @@ export default function UsersPage() {
         {deleteError && <p role="alert" className="country-page-error">{deleteError}</p>}
         <div className="user-actions"><button type="button" disabled={Boolean(busy)} onClick={() => setDeleteUser(null)}>Cancel</button><button type="button" disabled={Boolean(busy) || confirmEmail !== deleteUser.email} onClick={() => void removeUser()}>{busy ? 'Deleting…' : forceDelete ? 'Force Delete' : 'Delete'}</button></div>
       </section></div>}
+      {linkUser?.client_id && <LaravelLinksPanel tenantId={linkUser.client_id} companyName={linkUser.company_name} onClose={() => setLinkUser(null)} />}
       {reviewUser && <div className="company-verify-backdrop" onMouseDown={() => setReviewUser(null)}><section className="company-verify-modal" role="dialog" aria-modal="true" aria-labelledby="review-user-title" onMouseDown={(event) => event.stopPropagation()}><button type="button" className="company-verify-close" onClick={() => setReviewUser(null)} aria-label="Close">×</button><span>ACCOUNT REVIEW</span><h2 id="review-user-title">{reviewUser.full_name || 'Unnamed user'}</h2><p><b>Email:</b> {reviewUser.email}</p><p><b>Company:</b> {reviewUser.company_name || '-'}</p><p><b>Registration:</b> {formatDate(reviewUser.registration_date)}</p><p><b>Status:</b> {reviewUser.approval_status}</p><div className="user-actions">{reviewUser.approval_status !== 'approved' && <button onClick={() => { setReviewUser(null); void action(reviewUser, { approval_status: 'approved' }, 'User approved.'); }} data-action="approve" title="Approve"><ActionIcon name="approve" /><span className="aipt-action-label">Approve</span></button>}{reviewUser.approval_status !== 'rejected' && <button onClick={() => { setReviewUser(null); void action(reviewUser, { approval_status: 'rejected' }, 'User rejected.'); }}>Reject</button>}<button type="button" onClick={() => setReviewUser(null)} data-action="cancel" title="Close"><ActionIcon name="cancel" /><span className="aipt-action-label">Close</span></button></div></section></div>}
       {devicePanelUserId && <DeviceManagementPanel userId={devicePanelUserId} onClose={() => setDevicePanelUserId(null)} canRevoke />}
       {inviteOpen && <InviteClientUserModal onClose={() => setInviteOpen(false)} onSent={(message) => { setNotice(message); void load(); }} />}

@@ -1,0 +1,26 @@
+/* L3a "Link Laravel records" panel (admin). Builds on .company-verify-modal; theme tokens only. */
+.laravel-links-modal { width: min(640px, 100%); max-height: calc(100vh - 40px); overflow: auto; }
+.laravel-link-department { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--surface-border, #cedce2); border-radius: 12px; }
+.laravel-link-department header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.laravel-link-department h3 { margin: 0; font-size: 16px; }
+.laravel-link-current, .laravel-link-none { flex: 1 1 200px; margin: 0; font-size: 14px; }
+.laravel-link-current span, .laravel-link-hint, .laravel-link-candidates small { color: var(--primary-color-active, #16849c); }
+.laravel-link-none { font-style: italic; }
+.laravel-link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.laravel-link-actions button { min-height: 36px; padding: 0 14px; border: 1px solid var(--primary-color-border, #cedce2); border-radius: 8px; background: var(--primary-color-soft, #eef8fa); font: inherit; cursor: pointer; }
+.laravel-link-actions button[data-action="approve"] { border-color: var(--primary-color, #17a2b8); background: var(--primary-color, #17a2b8); color: #fff; }
+.laravel-link-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.laravel-link-editor { display: grid; gap: 8px; }
+.laravel-link-editor label { display: grid; gap: 6px; }
+.laravel-link-hint { margin: 0; font-size: 13px; }
+.laravel-link-candidates { display: grid; gap: 6px; max-height: 260px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.laravel-link-candidates label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--surface-border, #cedce2); border-radius: 8px; font-weight: 400; cursor: pointer; }
+.laravel-link-candidates label.is-selected { border-color: var(--primary-color, #17a2b8); background: var(--primary-color-soft, #eef8fa); }
+.laravel-link-candidates label input { width: auto; height: auto; }
+.laravel-link-candidates label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.laravel-link-candidates em { padding: 2px 8px; border-radius: 10px; background: var(--primary-color-soft, #eef8fa); color: var(--primary-color-active, #16849c); font-size: 12px; font-style: normal; font-weight: 700; }
+.laravel-link-empty { padding: 10px; font-size: 13px; }
+.laravel-link-error { margin: 0; color: #000; font-weight: 700; }
+.laravel-link-skeleton { min-height: 40px; border-radius: 8px; background: linear-gradient(90deg, var(--primary-color-soft, #eef8fa) 25%, var(--surface-border, #dce9ed) 50%, var(--primary-color-soft, #eef8fa) 75%); background-size: 200% 100%; animation: laravel-link-shimmer 1.2s linear infinite; }
+@keyframes laravel-link-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .laravel-link-skeleton { animation: none; } }

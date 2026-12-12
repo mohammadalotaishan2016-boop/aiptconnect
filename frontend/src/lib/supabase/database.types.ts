@@ -154,6 +154,27 @@ export type Database = {
         }
         Relationships: []
       }
+      client_laravel_links: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          department: string
+          id: string
+          laravel_client_id: number
+          laravel_client_name: string
+          status: string
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       client_invitations: {
         Row: {
           claimed_by: string | null
@@ -3259,9 +3280,22 @@ export type Database = {
         Args: { p_challenge_id: string; p_code_hash: string }
         Returns: Json
       }
+      remove_client_laravel_link: {
+        Args: { p_department: string; p_tenant_id: string }
+        Returns: undefined
+      }
       rollback_fee_dataset: {
         Args: { p_actor_id: string; p_version_id: string }
         Returns: undefined
+      }
+      save_client_laravel_link: {
+        Args: {
+          p_department: string
+          p_laravel_client_id: number
+          p_laravel_client_name: string
+          p_tenant_id: string
+        }
+        Returns: string
       }
       save_client_permissions: {
         Args: {

@@ -1280,3 +1280,11 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **To go live:** merge this branch into main, then Amplify builds. Check the client Requirements page.
 **Security (open):** the user's Amplify screenshots exposed a full private key (not row 4), parts of the row 4 private key, the partner api_key, and the Supabase service-role key, secret key and DB password. Rotate the Supabase secrets, then plan a new production Laravel key pair and deactivate exposed rows.
 **AWS:** the claude.ai AWS connector could not be used from this session (sign-in refused), so Amplify build status and logs were not checked.
+
+## L3a phase 1: admin-confirmed Laravel links (2026-12-12, branch: task/l3a-phase1-laravel-links, NOT committed)
+**Decisions (user):** dedicated `client_laravel_links` table; administrator confirms manually (suggestions only); Trademark/Patent/Litigation structure; keep Supabase projects; file names only; 3 helpers; no history comments to clients; no per-user department permissions; one Laravel client per company per department.
+**Done:** migration (not applied anywhere except in-memory tests), SQL regression, admin routes, "Link Laravel records" step on the Users page. Details and results in `ipt-connect-pack/docs/tasks/L3a-integration-yourwork.md` section 10.
+**Security correction (user, 2026-12-12):** the client tenant comes only from `client_memberships`: exactly one approved membership, active client, company not deleted. `profiles.client_id` is ignored; zero, several, pending, suspended or rejected memberships give no access.
+**Tests:** isolated PGlite: SQL regression passes, including the membership cases; 12 of 12 mutations caught (incl. suspended/deactivated/locked/deleted users); API end to end 38 of 38; `tsc` 0 errors.
+**Next (needs approval):** run the migration and the regression on a real Supabase branch; then the production migration; then Phase 2 (Laravel `client_projects` source).
+**Also open from earlier:** L1h (`130e56f`) is on origin/main; confirm the production Requirements page works after the Amplify build. Rotate the Supabase keys shown in the Amplify screenshots.
