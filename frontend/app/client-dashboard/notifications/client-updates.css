@@ -6,10 +6,10 @@
 .client-update-body { padding-top: 8px; border-top: 1px solid var(--req-border); }
 .client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-brand); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 
-/* Data goes up slowly: each card fades in and slides up, one after another (delay capped after 8 cards). */
-.client-update-card { animation: client-update-rise .7s cubic-bezier(.22,.61,.36,1) both; animation-delay: calc(min(var(--i, 0), 8) * 120ms); }
-.client-update-body { animation: client-update-rise .6s cubic-bezier(.22,.61,.36,1) both; }
-@keyframes client-update-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+/* Slow rise: header, filters, toolbar, then each card fade in and move up slowly, one after another (delay capped). */
+.client-update-rise { animation: client-update-rise 1.1s cubic-bezier(.16,.84,.3,1) both; animation-delay: calc(min(var(--i, 0), 10) * 180ms); }
+.client-update-body { animation: client-update-rise .9s cubic-bezier(.16,.84,.3,1) both; }
+@keyframes client-update-rise { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
 
 /* Search, filters, flags and pagination (reuse the Requirements filter card; only additions here). */
 .client-updates-filters { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); margin-top: 16px; }
@@ -31,5 +31,5 @@
 @keyframes client-update-shimmer { to { background-position: -200% 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .client-update-card, .client-update-body, .client-update-skeleton span { animation: none; }
+  .client-update-rise, .client-update-body, .client-update-skeleton span { animation: none; }
 }

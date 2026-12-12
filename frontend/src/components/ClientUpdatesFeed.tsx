@@ -68,14 +68,14 @@ export default function ClientUpdatesFeed() {
   const toggle = (id: string) => setOpen(value => value.includes(id) ? value.filter(item => item !== id) : [...value, id]);
 
   return <section className="reference-requirements client-updates" aria-labelledby="client-updates-title">
-    <header className="requirements-header"><h2 id="client-updates-title">Client Updates</h2><p>Announcements from AIP&amp;T for all clients.</p></header>
+    <header className="requirements-header client-update-rise" style={rise(0)}><h2 id="client-updates-title">Client Updates</h2><p>Announcements from AIP&amp;T for all clients.</p></header>
     {loading ? <div className="requirements-list" role="status" aria-label="Loading client updates">
       {[0, 1, 2].map(index => <div key={index} className="requirements-card client-update-skeleton" aria-hidden="true"><span /><span /></div>)}
     </div>
       : error ? <p className="requirements-error" role="alert">{error} <button type="button" className="requirements-secondary" onClick={retry}>Retry</button></p>
       : !updates.length ? <div className="requirements-empty"><p>No client updates are available yet.</p></div>
       : <>
-        <div className="requirements-filters client-updates-filters">
+        <div className="requirements-filters client-updates-filters client-update-rise" style={rise(1)}>
           <label>Search
             <span className="client-updates-search"><ReferenceSearchIcon /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Title, text, country…" /></span>
           </label>
@@ -98,15 +98,15 @@ export default function ClientUpdatesFeed() {
             </select>
           </label>
         </div>
-        <div className="requirements-toolbar">
+        <div className="requirements-toolbar client-update-rise" style={rise(2)}>
           <p aria-live="polite">{filtered.length} of {updates.length} {updates.length === 1 ? 'update' : 'updates'}</p>
           {hasFilters && <button type="button" className="requirements-secondary" onClick={clearFilters}>Clear filters</button>}
         </div>
-        {!filtered.length ? <div className="requirements-empty"><p>No updates match your search or filters.</p></div>
+        {!filtered.length ? <div className="requirements-empty client-update-rise" style={rise(3)}><p>No updates match your search or filters.</p></div>
           : <div className="requirements-list" key={`${current}-${pageSize}-${search}-${country}-${section}-${sort}`}>{pageItems.map((update, index) => {
             const isOpen = open.includes(update.id), date = formatDate(update.published_at);
             const more = update.body && update.body !== update.summary;
-            return <article key={update.id} className="requirements-card client-update-card" style={rise(index)}>
+            return <article key={update.id} className="requirements-card client-update-card client-update-rise" style={rise(index + 3)}>
               <div className="requirements-card-country">
                 {update.country && <ReferenceCountryBadge country={countryBadge(update.country)} />}
                 {update.section && <span className="requirements-procedure">{update.section}</span>}
