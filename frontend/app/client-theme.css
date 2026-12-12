@@ -42,6 +42,24 @@
   --client-font-size-sm: 13px;
   --client-font-size-xs: 12px;
 
+  /* Status chip backgrounds (text stays black): active/registered, in progress, closed/abandoned */
+  --client-status-active: #dcf2e4;
+  --client-status-progress: #fdefc8;
+  --client-status-closed: #e9e9ee;
+  --client-status-none: var(--client-primary-soft);
+
+  /* Timeline color indications set on procedures (marker ring and card edge only; text stays black) */
+  --client-indicator-purple: var(--client-primary);
+  --client-indicator-blue: #3974e8;
+  --client-indicator-green: #20a86b;
+  --client-indicator-orange: #ec872d;
+  --client-indicator-red: #dc4d5a;
+  --client-indicator-teal: #169c9c;
+  --client-indicator-yellow: #d6a51e;
+  --client-indicator-gray: #7c8497;
+  --client-indicator-pink: #d5549a;
+  --client-indicator-indigo: #4f56c8;
+
   /* Existing variables used by shared stylesheets, mapped to the client tokens */
   --primary-color: var(--client-primary);
   --primary-color-hover: var(--client-primary-hover);
@@ -273,6 +291,14 @@
 
 .client-app-shell .aipt-pagination button:hover:not(:disabled) {
   background: var(--client-primary-soft);
+}
+
+.client-app-shell .aipt-pagination button[aria-current="page"],
+.client-app-shell .aipt-pagination button[aria-current="page"]:hover {
+  border-color: var(--client-primary);
+  background: var(--client-primary);
+  color: var(--client-on-primary);
+  font-weight: 700;
 }
 
 /* Badges and status chips (shape only; status colors keep their meaning) */

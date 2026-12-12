@@ -2,6 +2,8 @@
 import { LaravelApiError, laravelGet } from './laravel-api';
 import { requireRole } from './guards';
 import { can, type PermissionAction } from './permissions';
+import { BoundedTtlCache } from './bounded-ttl-cache';
+import { toPlainText } from './plain-text';
 
 export const LARAVEL_DEPARTMENTS = ['trademark', 'patent', 'litigation'] as const;
 export type LaravelDepartment = (typeof LARAVEL_DEPARTMENTS)[number];
@@ -72,4 +74,71 @@ export function linkErrorResponse(cause: unknown, logLabel: string): { error: st
   if (code === '22023') return { error: message || 'Invalid link details.', status: 400 };
   console.error(`${logLabel} error:`, message ?? cause);
   return { error: 'Unable to update Laravel links. Please try again.', status: 500 };
+}
+
+// ---- L3a Phase 3: one linked Laravel client's own projects (read only) --------------------------
+
+export type LaravelProjectDocument = { name: string; date: string | null };
+export type LaravelProjectTimelineEvent = { kind: 'status'; from: string | null; to: string | null; date: string | null; due_date: string | null };
+/** One project row exactly as the client UI receives it (same shape as Laravel's `client_projects` rows). */
+export type LaravelProjectRow = {
+  id: number; department: LaravelDepartment; name: string | null; aipt_ref: string | null; client_ref: string | null;
+  procedure: string | null; status: string | null; country: string | null; country_code: string | null; classes: string | null;
+  filing_no: string | null; filing_date: string | null; register_no: string | null; renewal_date: string | null; created_at: string | null;
+  documents: LaravelProjectDocument[]; timeline: LaravelProjectTimelineEvent[];
+};
+export type LaravelProjectsQuery = { page: number; per_page: number; search?: string };
+export type LaravelProjectsPage = { rows: LaravelProjectRow[]; total: number };
+
+/** Departments whose `client_projects` source exists in Laravel today. */
+export const PROJECT_DEPARTMENTS: readonly LaravelDepartment[] = ['trademark'];
+
+const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? toPlainText(String(value)) || null : null);
+const date = (value: unknown) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value : null);
+/** File name only: the last path segment, never a folder, path or URL. */
+export const fileBaseName = (value: unknown) => (text(value) ?? '').split(/[\\/]/).pop()?.trim() || null;
+const list = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+
+function toProjectRow(row: Record<string, unknown>, department: LaravelDepartment): LaravelProjectRow | null {
+  const id = Number(row.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  return {
+    id, department, name: text(row.name), aipt_ref: text(row.aipt_ref), client_ref: text(row.client_ref),
+    procedure: text(row.procedure), status: text(row.status), country: text(row.country), country_code: text(row.country_code),
+    classes: text(row.classes), filing_no: text(row.filing_no), filing_date: date(row.filing_date), register_no: text(row.register_no),
+    renewal_date: date(row.renewal_date), created_at: date(row.created_at),
+    documents: list(row.documents).flatMap(doc => {
+      const name = fileBaseName(doc?.name);
+      return name && !/[\\/]/.test(name) ? [{ name, date: date(doc.date) }] : [];
+    }),
+    timeline: list(row.timeline).flatMap(event => event?.kind === 'status'
+      ? [{ kind: 'status' as const, from: text(event.from), to: text(event.to), date: date(event.date), due_date: date(event.due_date) }]
+      : []),
+  };
+}
+
+// Server memory cache of Laravel pages: 5 minutes per (department, Laravel id, page, per_page, search).
+// Only Laravel data is cached; the caller's tenant and link are checked on every request before this is read.
+const PROJECTS_TTL_MS = 5 * 60 * 1000;
+const projectsCache = new BoundedTtlCache<string, LaravelProjectsPage>(500, 20_000_000);
+
+/** Signed `client_projects` GET for one linked Laravel client (ids come from the verified link only). */
+export async function fetchLaravelProjects(
+  department: LaravelDepartment, laravelClientId: number, query: LaravelProjectsQuery,
+): Promise<LaravelProjectsPage> {
+  const key = JSON.stringify([department, laravelClientId, query.page, query.per_page, query.search ?? '']);
+  const cached = projectsCache.get(key);
+  if (cached) return cached;
+  const body = await laravelGet('client_projects', {
+    department, client_id: laravelClientId, page: query.page, per_page: query.per_page,
+    ...(query.search ? { search: query.search } : {}),
+  });
+  if (!Array.isArray(body.data)) throw new LaravelApiError('Laravel returned an unexpected JSON response.', 502);
+  const total = Number((body.meta as { total?: unknown } | undefined)?.total);
+  const page: LaravelProjectsPage = {
+    rows: (body.data as Array<Record<string, unknown>>).flatMap(row => toProjectRow(row ?? {}, department) ?? []),
+    total: Number.isSafeInteger(total) && total >= 0 ? total : 0,
+  };
+  projectsCache.set(key, page, PROJECTS_TTL_MS, JSON.stringify(page).length);
+  return page;
 }

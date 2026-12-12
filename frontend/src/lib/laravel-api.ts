@@ -20,12 +20,35 @@ export function normalizePrivateKey(value: string | undefined): string {
   return `-----BEGIN ${pem[1]}-----\n${body}\n-----END ${pem[1]}-----\n`;
 }
 
+/** Extra query parameters for a signed GET (set only by server code, never copied from the browser). */
+export type LaravelQueryParams = Record<string, string | number>;
+
+/** RFC 3986 percent-encoding: the same bytes as PHP rawurlencode(). */
+const rfc3986 = (value: string) =>
+  encodeURIComponent(value).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/**
+ * Canonical query for X-QUERY-HASH. Must match AuthenticateApiIntegration::canonicalQuery() in Laravel:
+ * pairs in the order sent, each key and value decoded then re-encoded with RFC 3986, joined `k=v` with `&`.
+ */
+export function canonicalQuery(search: URLSearchParams): string {
+  return [...search].map(([key, value]) => `${rfc3986(key)}=${rfc3986(value)}`).join('&');
+}
+
 /**
  * Signed GET to the Laravel external API (server-only).
  * `source = 'all'` calls LARAVEL_API_PATH (/api/external/clients); any other source calls
  * /api/external/data?source=X. Laravel 5xx details are logged server-side, never returned.
+ *
+ * Signature (D10): without `params` the five-line signature is unchanged
+ * (METHOD, path, timestamp, nonce, sha256(body)), so existing callers work with old and new Laravel.
+ * With `params` the query is signed too: X-QUERY-HASH = sha256(canonicalQuery) is sent and added as a
+ * sixth signed line; Laravel recomputes it from the query it received and rejects any change.
  */
-export async function laravelGet(source: string): Promise<{ data: unknown } & Record<string, unknown>> {
+export async function laravelGet(
+  source: string,
+  params?: LaravelQueryParams,
+): Promise<{ data: unknown } & Record<string, unknown>> {
   const apiBase = process.env.LARAVEL_API_URL?.trim().replace(/\/+$/, '');
   const configuredPath = process.env.LARAVEL_API_PATH?.trim();
   const apiKey = process.env.LARAVEL_API_KEY?.trim();
@@ -54,11 +77,18 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
 
   const upstreamUrl = new URL(`${baseUrl.origin}${endpointPath}`);
   if (source !== 'all') upstreamUrl.searchParams.set('source', source);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (key === 'source') throw new LaravelApiError('Invalid external data request.', 500);
+    upstreamUrl.searchParams.set(key, String(value));
+  }
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const nonce = randomBytes(16).toString('hex');
   const bodyHash = createHash('sha256').update('').digest('hex');
+  const signedLines = ['GET', upstreamUrl.pathname, timestamp, nonce, bodyHash];
+  const queryHash = params ? createHash('sha256').update(canonicalQuery(upstreamUrl.searchParams)).digest('hex') : null;
+  if (queryHash) signedLines.push(queryHash);
   const signer = createSign('RSA-SHA256');
-  signer.update(['GET', upstreamUrl.pathname, timestamp, nonce, bodyHash].join('\n'));
+  signer.update(signedLines.join('\n'));
   signer.end();
   const signature = signer.sign(privateKey, 'base64');
 
@@ -70,6 +100,7 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
       'X-TIMESTAMP': timestamp,
       'X-NONCE': nonce,
       'X-SIGNATURE': signature,
+      ...(queryHash ? { 'X-QUERY-HASH': queryHash } : {}),
     },
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),

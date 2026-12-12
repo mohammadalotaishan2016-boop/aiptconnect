@@ -1,5 +1,5 @@
 import { toPlainText } from './plain-text';
-import { exportTable } from './table-files';
+import { downloadBlob, exportTable } from './table-files';
 
 type Row = Record<string, unknown>;
 export type ProjectLookupSheet = { name: string; columns: string[]; rows: Row[] };
@@ -7,11 +7,6 @@ export const projectColumns = ['matter_date', 'aipt_ref_no', 'client_ref_no', 'p
 const displayColumns = ['client_name', 'country_name', 'service_name', 'procedure_names', 'status', 'approval_status'];
 const requiredColumns = ['matter_date', 'aipt_ref_no', 'client_ref_no', 'project_name', 'applicant', 'matter_type', 'client_id', 'country_id', 'service_id', 'procedure_id'];
 const text = (value: unknown) => toPlainText(Array.isArray(value) ? value.join('; ') : String(value ?? ''));
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = name; link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export async function exportProjects(rows: Row[], format: 'csv' | 'xlsx' | 'docx' | 'pdf', lookups: ProjectLookupSheet[] = []) {
   const enriched = rows.map((row) => {
     const related = (key: string) => row[key] as Row | undefined;
@@ -23,8 +18,7 @@ export async function exportProjects(rows: Row[], format: 'csv' | 'xlsx' | 'docx
   });
   const columns = [...projectColumns, ...displayColumns];
   if (format === 'csv') {
-    const quote = (value: string) => '"' + (/^[\s]*[=+@-]/.test(value) ? "'" + value : value).replace(/"/g, '""') + '"';
-    download(new Blob(['\ufeff' + [columns, ...enriched.map((row) => columns.map((key) => text(row[key])))].map((row) => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'projects.csv');
+    await exportTable('Projects', columns.map((key) => ({ key, label: key })), enriched.map((row) => ({ ...row, procedure_ids: text(row.procedure_ids) })), 'csv');
   } else if (format === 'xlsx') {
     const { Workbook } = await import('exceljs');
     const book = new Workbook();
@@ -53,7 +47,7 @@ export async function exportProjects(rows: Row[], format: 'csv' | 'xlsx' | 'docx
     ].forEach((line) => guide.addRow([line]));
     guide.getColumn(1).width = 115; guide.eachRow((row) => { row.alignment = { wrapText: true }; row.height = 32; });
     const buffer = await book.xlsx.writeBuffer();
-    download(new Blob([new Uint8Array(buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'projects.xlsx');
+    downloadBlob(new Blob([new Uint8Array(buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'projects.xlsx');
   } else if (format === 'pdf') {
     await exportTable('Projects', [
       { key: 'aipt_ref_no', label: 'AIP&T reference' }, { key: 'project_name', label: 'Project' },
@@ -63,14 +57,8 @@ export async function exportProjects(rows: Row[], format: 'csv' | 'xlsx' | 'docx
       { key: 'deadline_date', label: 'Deadline' }, { key: 'renewal_date', label: 'Renewal' }
     ], enriched, 'pdf');
   } else {
-    const { Document, Packer, Paragraph, Table, TableRow, TableCell, PageOrientation } = await import('docx');
-    const keys = ['aipt_ref_no', 'project_name', 'client_name', 'country_name', 'status', 'approval_status'];
-    const labels = ['AIP&T reference', 'Project', 'Client', 'Country', 'Status', 'Approval'];
-    const doc = new Document({ sections: [{ properties: { page: { size: { orientation: PageOrientation.LANDSCAPE } } }, children: [
-      new Paragraph({ text: 'Projects', heading: 'Heading1' }),
-      new Table({ rows: [labels, ...enriched.map((row) => keys.map((key) => text(row[key])))].map((values) => new TableRow({ children: values.map((value) => new TableCell({ children: [new Paragraph(value)] })) })) })
-    ] }] });
-    download(await Packer.toBlob(doc), 'projects.docx');
+    const labels: Record<string, string> = { aipt_ref_no: 'AIP&T reference', project_name: 'Project', client_name: 'Client', country_name: 'Country', status: 'Status', approval_status: 'Approval' };
+    await exportTable('Projects', Object.entries(labels).map(([key, label]) => ({ key, label })), enriched, 'docx');
   }
 }
 export async function readProjects(file: File): Promise<Row[]> {

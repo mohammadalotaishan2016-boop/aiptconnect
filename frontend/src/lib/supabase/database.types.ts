@@ -3219,6 +3219,10 @@ export type Database = {
         Args: { p_challenge_id: string; p_code_hash: string }
         Returns: string
       }
+      current_client_tenant_id: {
+        Args: never
+        Returns: string | null
+      }
       dashboard_summary: {
         Args: {
           p_as_of_date: string

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type ActionName = 'add' | 'edit' | 'update' | 'delete' | 'view' | 'hide' | 'show' | 'pdf' | 'import' | 'export' | 'cancel' | 'download' | 'print' | 'refresh' | 'approve' | 'more' | 'search' | 'users';
+export type ActionName = 'add' | 'edit' | 'update' | 'delete' | 'view' | 'hide' | 'show' | 'pdf' | 'import' | 'export' | 'cancel' | 'download' | 'print' | 'refresh' | 'approve' | 'more' | 'search' | 'users' | 'filter' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'grid' | 'trademark' | 'patent' | 'design' | 'copyright' | 'image' | 'excel' | 'word' | 'timeline';
 
 const paths: Record<ActionName, ReactNode> = {
   add: <path d="M12 5v14M5 12h14" />,
@@ -21,6 +21,19 @@ const paths: Record<ActionName, ReactNode> = {
   more: <><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></>,
   search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></>,
   users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 8v6m-3-3h6" /></>,
+  filter: <path d="M3 4h18l-7 8.5V19l-4 2v-8.5Z" />,
+  'chevron-left': <path d="m15 5-7 7 7 7" />,
+  'chevron-right': <path d="m9 5 7 7-7 7" />,
+  'chevron-down': <path d="m5 9 7 7 7-7" />,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+  trademark: <><circle cx="12" cy="12" r="9" /><path d="M7 9h5M9.5 9v6M13.5 15V9l2 3 2-3v6" /></>,
+  patent: <><path d="M14 2H5v20h14V7l-5-5Z" /><path d="M14 2v5h5M8 12h8M8 16h8M8 8h3" /></>,
+  design: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></>,
+  copyright: <><circle cx="12" cy="12" r="9" /><path d="M15 9.5a3.5 3.5 0 1 0 0 5" /></>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>,
+  excel: <><path d="M14 2H5v20h14V7l-5-5Z" /><path d="M14 2v5h5M8 11l5 6M13 11l-5 6" /></>,
+  word: <><path d="M14 2H5v20h14V7l-5-5Z" /><path d="M14 2v5h5M7 11l1.5 6 2-4.5 2 4.5L14 11" /></>,
+  timeline: <><path d="M12 3v18" /><circle cx="12" cy="6" r="2" /><circle cx="12" cy="18" r="2" /><path d="M14 12h6M4 12h6" /><circle cx="12" cy="12" r="2" /></>,
 };
 
 export default function ActionIcon({ name }: { name: ActionName }) {

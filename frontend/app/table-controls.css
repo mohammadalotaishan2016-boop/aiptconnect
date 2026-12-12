@@ -4,6 +4,7 @@
 .aipt-pagination button,.aipt-pagination select{min-height:36px;border:1px solid var(--client-primary-border,#d6e1e8);border-radius:6px;background:#fff;color:var(--client-text,#244c59);padding:6px 10px;font:inherit}
 .aipt-pagination button:disabled{opacity:.45;cursor:not-allowed}
 .aipt-pagination button:not(:disabled):hover{background:var(--client-primary-soft,#e7f7fa);border-color:var(--client-primary,#26a9c5)}
+.aipt-pagination-controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.aipt-pagination-numbered nav{flex-wrap:wrap}.aipt-pagination .aipt-page-number,.aipt-pagination .aipt-page-arrow{display:inline-grid;min-width:40px;place-items:center;padding:4px 10px}.aipt-pagination .aipt-page-number[aria-current=page]{border-color:var(--primary-color,#17a2b8);background:var(--primary-color,#17a2b8);color:#fff;font-weight:700}.aipt-pagination .aipt-page-gap{min-width:28px;text-align:center}.aipt-pagination .aipt-page-arrow svg{width:16px;height:16px}
 .aipt-sort{border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer;text-align:left}
 .countries-page td.country-flag{display:table-cell;width:auto;height:auto;border:0;border-radius:0;overflow:visible;background:transparent;padding:14px 18px}
 .countries-page .country-flag img{width:32px;height:22px;object-fit:contain}
