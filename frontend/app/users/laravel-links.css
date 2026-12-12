@@ -6,6 +6,7 @@
 .laravel-link-current, .laravel-link-none { flex: 1 1 200px; margin: 0; font-size: 14px; }
 .laravel-link-current span, .laravel-link-hint, .laravel-link-candidates small { color: var(--primary-color-active, #16849c); }
 .laravel-link-none { font-style: italic; }
+.laravel-link-company { margin: 0; font-size: 14px; }
 .laravel-link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .laravel-link-actions button { min-height: 36px; padding: 0 14px; border: 1px solid var(--primary-color-border, #cedce2); border-radius: 8px; background: var(--primary-color-soft, #eef8fa); font: inherit; cursor: pointer; }
 .laravel-link-actions button[data-action="approve"] { border-color: var(--primary-color, #17a2b8); background: var(--primary-color, #17a2b8); color: #fff; }

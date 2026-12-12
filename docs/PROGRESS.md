@@ -1281,10 +1281,41 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **Security (open):** the user's Amplify screenshots exposed a full private key (not row 4), parts of the row 4 private key, the partner api_key, and the Supabase service-role key, secret key and DB password. Rotate the Supabase secrets, then plan a new production Laravel key pair and deactivate exposed rows.
 **AWS:** the claude.ai AWS connector could not be used from this session (sign-in refused), so Amplify build status and logs were not checked.
 
-## L3a phase 1: admin-confirmed Laravel links (2026-12-12, branch: task/l3a-phase1-laravel-links, NOT committed)
+## L3a phase 1: admin-confirmed Laravel links (2026-12-12, branch: task/l3a-phase1-laravel-links, committed `31174e3`, not pushed, not applied to Supabase)
 **Decisions (user):** dedicated `client_laravel_links` table; administrator confirms manually (suggestions only); Trademark/Patent/Litigation structure; keep Supabase projects; file names only; 3 helpers; no history comments to clients; no per-user department permissions; one Laravel client per company per department.
 **Done:** migration (not applied anywhere except in-memory tests), SQL regression, admin routes, "Link Laravel records" step on the Users page. Details and results in `ipt-connect-pack/docs/tasks/L3a-integration-yourwork.md` section 10.
 **Security correction (user, 2026-12-12):** the client tenant comes only from `client_memberships`: exactly one approved membership, active client, company not deleted. `profiles.client_id` is ignored; zero, several, pending, suspended or rejected memberships give no access.
 **Tests:** isolated PGlite: SQL regression passes, including the membership cases; 12 of 12 mutations caught (incl. suspended/deactivated/locked/deleted users); API end to end 38 of 38; `tsc` 0 errors.
 **Next (needs approval):** run the migration and the regression on a real Supabase branch; then the production migration; then Phase 2 (Laravel `client_projects` source).
 **Also open from earlier:** L1h (`130e56f`) is on origin/main; confirm the production Requirements page works after the Amplify build. Rotate the Supabase keys shown in the Amplify screenshots.
+
+## L3a review + Phase 2 investigation (2026-12-12, read-only, no code changed, no commit)
+**Re-tested:** SQL regression passes, migration idempotent, API 38 of 38, `tsc` 0 errors.
+**Bugs found (fixes proposed, not applied):** B1 `current_client_tenant_id()` ignores `clients.status`; a client of an Inactive company still reads links (proved in PGlite). B2 the admin panel picks the company from `profiles.client_id`, not the approved membership, so a wrong company could be linked. B3 Laravel 401/403 reach the browser as 401/403.
+**Laravel findings:** trademark status is `methode_id` → `methodes` (real legal statuses on live); `related_TKT` chains are never set by Laravel, so the timeline should come from `trademark_change_logs` (Laravel's own `TrademarkActionTimelineService`); patent = `pt_clients_fks` (many clients per patent, no soft delete) → `pt_patent_tkts` → `pt_country_details_tkts` + `pt_step_logs`; `pt_histories` has no status; `li_case_audit_logs` is a staff audit, not a client timeline. The RSA signature does not cover the query string. 84 of 1000 live history comments contain staff names.
+**Live:** aipterp.com still runs the old trademark source (no client_id); patent/litigation client sources return 500 (L1b not uploaded).
+**Decisions needed:** D7 timeline source, D8 KPI status mapping, D9 several Laravel records per company per department, D10 sign the query string, D11 approved tickets only. Details: `ipt-connect-pack/docs/tasks/L3a-integration-yourwork.md` sections 11–14.
+**Next (needs approval):** fix B1–B3 on this branch and re-test; then a Supabase branch run; then Phase 2 in `D:\AIPT` (local only).
+
+## L3a fixes B1–B3 (2026-12-12, approved by the user; NOT committed)
+**Changed:** migration (`current_client_tenant_id()` requires `clients.status = 'Active'`; edited in place, never applied); new `GET /api/admin/users/[id]/tenant` (company from the one approved membership, 409 "Fix this user's company membership first." otherwise); `LaravelLinksPanel` and the Users page use the user id, not `profiles.client_id`; `laravelGet()` maps Laravel 401/403 to 502 with a safe message and server-only log. Tests: SQL regression (4v–4y), API harness (+20), new `laravel-api-test.cjs`, stub check constraint.
+**Tests:** SQL regression passes; API 58 of 58; laravel-api 17 of 17; `tsc` 0 errors; every new check fails when its fix is reverted (mutation runs).
+**Not done:** no commit, push, merge, migration, Supabase connection or deploy. `frontend/next-env.d.ts` untouched (dev-server change), L4a file untouched.
+**Next (needs approval):** commit these fixes; then a Supabase branch run of the migration and `client_laravel_links.sql`; then Phase 2 (decisions D7–D11).
+
+## L3a QA verification of B1–B3 (2026-12-12, independent qa-tester, read-only; still NOT committed, no Supabase branch run)
+**Verdict:** passed. B1–B3 work as specified; no High or Medium defects; no security or tenant-isolation defect. Diff has no unintended source changes.
+**Re-run by QA:** SQL regression passes (idempotent, 4v–4y, 0 rows after ROLLBACK); API 58/58; laravel-api 17/17 (mocked); `tsc` 0 errors. Lint not run: no ESLint config, `next lint` stops at a setup prompt (predates L3a).
+**Low findings:** odd fallback wording on the tenant route; two sequential panel requests; B2 part (a) replaced by the tenant route. Details: `ipt-connect-pack/docs/tasks/L3a-integration-yourwork.md` section 11.2.
+**Decisions needed:** (1) tenant route: return 409 for client users who are not active (suspended, deleted, etc.)? (2) ESLint setup as a separate task?
+**Next (needs approval):** commit the fixes; then a Supabase branch run of the migration and `client_laravel_links.sql`; then Phase 2 decisions D7–D11.
+
+## L3a inactive-client correction (2026-12-12, approved by the user; committed locally, not pushed)
+**Decision (user):** YES to QA open item 2. Non-active client users are refused by the admin company lookup.
+**Changed:** `GET /api/admin/users/[id]/tenant` needs `profiles.status = 'active'` and an `Active`, not-deleted company; otherwise 409 "Fix this user's company membership first." (pending, suspended, deactivated, locked, deleted users; Inactive company, which was 200 before). Panel "Inactive" note removed. Guard order, staff 400, one approved membership and membership-only tenant unchanged. New API cases: active 200; five non-active statuses 409; Inactive company 409; sub_administrator 409 for a suspended client; client for another user 403.
+**Tests:** API 66 passed, 0 failed (was 58); SQL regression passes (applied twice, 0 rows after ROLLBACK); laravel-api 17/17; `npx tsc --noEmit` 0 errors; mutations caught (no active-user check, only suspended blocked, no Active-company filter).
+**Lint:** still unavailable (no ESLint config; `next lint` stops at a setup prompt). ESLint setup is a **separate technical-debt task**, not part of L3a, not done.
+**Status:** QA final passed. B1–B3, this correction and docs committed locally (not pushed) on `task/l3a-phase1-laravel-links`, message `fix(l3a): enforce active client checks and harden Laravel links`. Nothing pushed, merged, deployed or applied to Supabase or production Laravel. Details: `ipt-connect-pack/docs/tasks/L3a-integration-yourwork.md` section 11.3.
+**Next (each needs separate approval):** run the migration and `client_laravel_links.sql` on an isolated Supabase branch; then Phase 2 (decisions D7–D11).
+**Tech debt (separate task):** ESLint setup.
+

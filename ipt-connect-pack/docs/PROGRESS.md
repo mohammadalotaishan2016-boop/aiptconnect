@@ -223,7 +223,18 @@ Built full pipeline to fetch ALL Laravel MySQL data (except HR) and display in a
   - Deactivate `Postman Local` (id 3, old exposed pair) on live.
   - Decide whether `Next.js local` (id 4) should stay on live.
 
+## L3a: Your Work · Laravel projects (2026-12-12)
+- Phase 1 (admin-confirmed `client_laravel_links`, membership-only tenant) committed as `31174e3` on `task/l3a-phase1-laravel-links`. Not applied to any Supabase project, not pushed.
+- Review: tests still pass (SQL regression, API 38/38, tsc 0). Bugs B1 (Inactive company still gets access), B2 (admin panel uses `profiles.client_id` to pick the company), B3 (Laravel 401/403 passed to the browser). Fixes proposed, not applied.
+- B1–B3 fixed and tested locally (SQL regression passes, API 58/58, laravel-api 17/17, tsc 0, mutations caught). **Not committed.**
+- QA review of B1–B3 passed (2026-12-12): no High/Medium defects, no tenant-isolation defect; QA re-run matches (SQL passes, API 58/58, laravel-api 17/17, tsc 0). Lint not run (no ESLint config). Still **not committed**, no Supabase branch run. Open decisions: 409 for non-active client users on the tenant route; ESLint setup as a separate task. See section 11.2.
+- Phase 2 investigation done (read-only). Phase 2 and 3 not started. Decisions D7–D11 open. See `docs/tasks/L3a-integration-yourwork.md` sections 11–14.
+- Inactive-client correction (2026-12-12, user decision YES on QA open item 2): `GET /api/admin/users/[id]/tenant` now needs `profiles.status = 'active'` and an `Active`, not-deleted company; otherwise 409 "Fix this user's company membership first." (Inactive company was 200 before; panel "Inactive" note removed). Tests: API 66/66 (was 58), SQL regression passes, laravel-api 17/17, `npx tsc --noEmit` 0 errors, mutations caught. Lint still unavailable (no ESLint config). See section 11.3.
+- QA status final: passed. B1–B3, the correction and docs **committed locally (not pushed)** on `task/l3a-phase1-laravel-links` (`fix(l3a): enforce active client checks and harden Laravel links`). Nothing pushed, merged, deployed or applied to Supabase or production Laravel.
+
 ## Next
+- **L3a** (each step needs separate approval): run the migration and `client_laravel_links.sql` on an isolated Supabase branch; then Phase 2 decisions D7–D11 (Laravel `client_projects`, local only)
+- **Tech debt (separate task, not L3a)**: ESLint setup (`npm run lint` unavailable, no ESLint config)
 - **L1a-online**: approve production key registration (A or B), then one signed GET to `aipterp.com`
 - **T12a deploy**: needs `doa` edge function when feature is built out
 - **T11a deploy**: Apply migration, deploy quotations Edge Function, run initial materialization

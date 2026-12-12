@@ -24,12 +24,15 @@ INSERT INTO auth.users (id, email, aud, role) VALUES
   ('a0000000-0000-4000-8000-00000000000f', 'l3a-client-suspended-user@test.invalid', 'authenticated', 'authenticated'),
   ('a0000000-0000-4000-8000-000000000010', 'l3a-client-deactivated-user@test.invalid', 'authenticated', 'authenticated'),
   ('a0000000-0000-4000-8000-000000000011', 'l3a-client-locked-user@test.invalid', 'authenticated', 'authenticated'),
-  ('a0000000-0000-4000-8000-000000000012', 'l3a-client-deleted-user@test.invalid', 'authenticated', 'authenticated');
+  ('a0000000-0000-4000-8000-000000000012', 'l3a-client-deleted-user@test.invalid', 'authenticated', 'authenticated'),
+  ('a0000000-0000-4000-8000-000000000013', 'l3a-client-inactive-company@test.invalid', 'authenticated', 'authenticated');
 
 INSERT INTO public.clients (id, company_name, email, phone, client_type, address, country_id, deleted_at) VALUES
   ('c0000000-0000-4000-8000-000000000001', 'L3A Tenant One', 't1@test.invalid', '+000 1', 'Corporate', 'Address one', (SELECT id FROM public.countries WHERE deleted_at IS NULL LIMIT 1), NULL),
   ('c0000000-0000-4000-8000-000000000002', 'L3A Tenant Two', 't2@test.invalid', '+000 2', 'Corporate', 'Address two', (SELECT id FROM public.countries WHERE deleted_at IS NULL LIMIT 1), NULL),
   ('c0000000-0000-4000-8000-000000000003', 'L3A Deleted Tenant', 't3@test.invalid', '+000 3', 'Corporate', 'Address three', (SELECT id FROM public.countries WHERE deleted_at IS NULL LIMIT 1), now());
+INSERT INTO public.clients (id, company_name, email, phone, client_type, address, country_id, status) VALUES
+  ('c0000000-0000-4000-8000-000000000004', 'L3A Inactive Tenant', 't4@test.invalid', '+000 4', 'Corporate', 'Address four', (SELECT id FROM public.countries WHERE deleted_at IS NULL LIMIT 1), 'Inactive');
 
 INSERT INTO public.profiles (id, full_name, company_name, address, role, status, client_id) VALUES
   ('a0000000-0000-4000-8000-000000000001', 'Admin', 'AIPT', 'n/a', 'administrator', 'active', NULL),
@@ -51,7 +54,9 @@ INSERT INTO public.profiles (id, full_name, company_name, address, role, status,
   ('a0000000-0000-4000-8000-00000000000f', 'Suspended User', 'L3A Tenant One', 'n/a', 'client', 'suspended', 'c0000000-0000-4000-8000-000000000001'),
   ('a0000000-0000-4000-8000-000000000010', 'Deactivated User', 'L3A Tenant One', 'n/a', 'client', 'deactivated', 'c0000000-0000-4000-8000-000000000001'),
   ('a0000000-0000-4000-8000-000000000011', 'Locked User', 'L3A Tenant One', 'n/a', 'client', 'locked', 'c0000000-0000-4000-8000-000000000001'),
-  ('a0000000-0000-4000-8000-000000000012', 'Deleted User', 'L3A Tenant One', 'n/a', 'client', 'deleted', 'c0000000-0000-4000-8000-000000000001')
+  ('a0000000-0000-4000-8000-000000000012', 'Deleted User', 'L3A Tenant One', 'n/a', 'client', 'deleted', 'c0000000-0000-4000-8000-000000000001'),
+  -- Active user, approved membership, but the only company is Inactive (profiles.client_id points at an Active company).
+  ('a0000000-0000-4000-8000-000000000013', 'Inactive Company', 'L3A Inactive Tenant', 'n/a', 'client', 'active', 'c0000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO UPDATE SET role = excluded.role, status = excluded.status, client_id = excluded.client_id;
 
 -- Authoritative tenant source: client_memberships.
@@ -71,7 +76,8 @@ INSERT INTO public.client_memberships (client_id, user_id, membership_role, stat
   ('c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000000f', 'member', 'approved'),       -- suspended user
   ('c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', 'member', 'approved'),       -- deactivated user
   ('c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000011', 'member', 'approved'),       -- locked user
-  ('c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000012', 'member', 'approved');       -- deleted user
+  ('c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000012', 'member', 'approved'),       -- deleted user
+  ('c0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000013', 'member', 'approved');       -- only company is Inactive
 
 -- ---------------------------------------------------------------------------
 -- 1. anon: no table access, no RPC access
@@ -256,6 +262,28 @@ DO $$ BEGIN
   IF public.current_client_tenant_id() IS NOT NULL THEN RAISE EXCEPTION 'FAIL 4t: staff got a client tenant'; END IF;
 END $$;
 
+-- 4c. The company must be Active (B1). An approved membership to an Inactive company gives no access,
+--     even when profiles.client_id points at an Active company.
+SELECT set_config('request.jwt.claims', '{"sub":"a0000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
+DO $$ BEGIN
+  IF public.current_client_tenant_id() IS NOT NULL OR EXISTS (SELECT 1 FROM public.client_laravel_links) THEN RAISE EXCEPTION 'FAIL 4v: Inactive company gave access'; END IF;
+END $$;
+-- Client 1's company becomes Inactive: no tenant and no links. Back to Active: access returns under the same rules.
+RESET ROLE;
+UPDATE public.clients SET status = 'Inactive' WHERE id = 'c0000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"a0000000-0000-4000-8000-000000000004","role":"authenticated"}', true); -- client 1
+DO $$ BEGIN
+  IF public.current_client_tenant_id() IS NOT NULL OR EXISTS (SELECT 1 FROM public.client_laravel_links) THEN RAISE EXCEPTION 'FAIL 4w: client of a company set to Inactive still read links'; END IF;
+END $$;
+RESET ROLE;
+UPDATE public.clients SET status = 'Active' WHERE id = 'c0000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+  IF public.current_client_tenant_id() IS DISTINCT FROM 'c0000000-0000-4000-8000-000000000001'::uuid THEN RAISE EXCEPTION 'FAIL 4x: Active company lost access'; END IF;
+  IF (SELECT count(*) FROM public.client_laravel_links) <> 3 OR EXISTS (SELECT 1 FROM public.client_laravel_links WHERE tenant_id <> 'c0000000-0000-4000-8000-000000000001') THEN RAISE EXCEPTION 'FAIL 4y: Active company links wrong after reactivation'; END IF;
+END $$;
+
 -- ---------------------------------------------------------------------------
 -- 5. Remove: administrator only, audited, cannot remove twice
 -- ---------------------------------------------------------------------------
@@ -311,5 +339,5 @@ BEGIN
   EXCEPTION WHEN invalid_authorization_specification THEN NULL; END;
 END $$;
 
-SELECT 'Passed: anon/client/sub_administrator/suspended denied, administrator create/no-op/change/remove, duplicate prevention per department, validation, tenant isolation, pending hidden, membership-only tenant (none/several/pending/suspended/rejected memberships and deleted company denied; suspended/deactivated/locked/deleted users denied; membership beats profiles.client_id), direct writes denied, audit trail append-only' AS checks;
+SELECT 'Passed: anon/client/sub_administrator/suspended denied, administrator create/no-op/change/remove, duplicate prevention per department, validation, tenant isolation, pending hidden, membership-only tenant (none/several/pending/suspended/rejected memberships and deleted or Inactive company denied, Active company kept; suspended/deactivated/locked/deleted users denied; membership beats profiles.client_id), direct writes denied, audit trail append-only' AS checks;
 ROLLBACK;

@@ -91,31 +91,39 @@ function DepartmentLink({ tenantId, department, label, link, canEdit, onChanged 
   </section>;
 }
 
+type Company = { tenant_id: string; company_name: string; status: string };
+
 /**
- * "Link Laravel records" for one tenant (company). Administrators confirm one Laravel client per department;
- * sub_administrators see the links read-only (can_edit from the server's shared permission map).
+ * "Link Laravel records" for one client user's company. The company is resolved on the server from the user's ONE
+ * approved client_memberships row (never profiles.client_id), for an active user and an Active company only;
+ * otherwise the server's "Fix this user's company membership first." is shown and nothing can be linked here.
+ * Administrators confirm one Laravel client per department; sub_administrators see the links read-only
+ * (can_edit from the server's shared permission map).
  */
-export default function LaravelLinksPanel({ tenantId, companyName, onClose }: { tenantId: string; companyName: string; onClose: () => void }) {
+export default function LaravelLinksPanel({ userId, userLabel, onClose }: { userId: string; userLabel: string; onClose: () => void }) {
+  const [company, setCompany] = useState<Company | null>(null);
   const [links, setLinks] = useState<Link[]>([]), [canEdit, setCanEdit] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const body = await request<{ data: Link[]; can_edit: boolean }>(`/api/admin/tenants/${tenantId}/laravel-links`);
-      setLinks(body.data); setCanEdit(body.can_edit); setError('');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load Laravel links.'); }
+      const resolved = (await request<{ data: Company }>(`/api/admin/users/${userId}/tenant`)).data;
+      const body = await request<{ data: Link[]; can_edit: boolean }>(`/api/admin/tenants/${resolved.tenant_id}/laravel-links`);
+      setCompany(resolved); setLinks(body.data); setCanEdit(body.can_edit); setError('');
+    } catch (cause) { setCompany(null); setError(cause instanceof Error ? cause.message : 'Unable to load Laravel links.'); }
     finally { setLoading(false); }
-  }, [tenantId]);
+  }, [userId]);
   useEffect(() => { void load(); }, [load]);
 
   return <div className="company-verify-backdrop" onMouseDown={onClose}>
     <section className="company-verify-modal laravel-links-modal" role="dialog" aria-modal="true" aria-labelledby="laravel-links-title" onMouseDown={event => event.stopPropagation()}>
       <button type="button" className="company-verify-close" onClick={onClose} aria-label="Close">×</button>
       <span>LINK LARAVEL RECORDS</span>
-      <h2 id="laravel-links-title">{companyName || 'Company'}</h2>
+      <h2 id="laravel-links-title">{company?.company_name || 'Company'}</h2>
+      {company && <p className="laravel-link-company">Company of {userLabel} (approved membership) · Status: <b>{company.status}</b></p>}
       <p>Confirm the matching Laravel client for each department. The client will see only the projects of the records linked here. You can do this later from Manage → Laravel links.</p>
       {loading ? <div className="laravel-link-department laravel-link-skeleton" aria-hidden="true" />
-        : error ? <p className="laravel-link-error" role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button></p>
-        : DEPARTMENTS.map(({ key, label }) => <DepartmentLink key={key} tenantId={tenantId} department={key} label={label}
+        : error || !company ? <p className="laravel-link-error" role="alert">{error || 'Unable to load Laravel links.'} <button type="button" onClick={() => void load()}>Retry</button></p>
+        : DEPARTMENTS.map(({ key, label }) => <DepartmentLink key={key} tenantId={company.tenant_id} department={key} label={label}
             link={links.find(link => link.department === key)} canEdit={canEdit} onChanged={() => void load()} />)}
       <div className="user-actions"><button type="button" onClick={onClose} data-action="cancel">Done</button></div>
     </section>

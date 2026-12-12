@@ -89,6 +89,13 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
       console.error(`laravel-api: Laravel ${upstream.status} for source=${source}:`, message);
       throw new LaravelApiError('This data section could not be loaded from Laravel. Please try again later.', 502);
     }
+    if (upstream.status === 401 || upstream.status === 403) {
+      // Laravel refused OUR server credentials (key, signature, timestamp, nonce), not the user's session.
+      // Never pass 401/403 to the browser (it would look like a logged-out user). Log status, source and Laravel's
+      // short message only: no headers, signature, key or response body.
+      console.error(`laravel-api: Laravel refused the request (${upstream.status}) for source=${source}:`, message.slice(0, 200));
+      throw new LaravelApiError('The Laravel connection was refused. Please contact support.', 502);
+    }
     throw new LaravelApiError(message, upstream.status);
   }
   if (!body || typeof body !== 'object' || !('data' in body)) {

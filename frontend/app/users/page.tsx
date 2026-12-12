@@ -216,9 +216,10 @@ export default function UsersPage() {
       setNotice(payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message);
       const refreshed = await load();
       // L3a: after approving a client, ask the administrator to confirm its Laravel records (optional; can be done later).
+      // The panel resolves the company from the user's approved membership on the server, never from profiles.client_id.
       if (payload.approval_status === 'approved' && user.role === 'client') {
         const approved = refreshed?.find((item) => item.id === user.id);
-        if (approved?.client_id) setLinkUser(approved);
+        if (approved) setLinkUser(approved);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to update user.');
@@ -594,7 +595,7 @@ export default function UsersPage() {
                           <div className="user-actions">
                           <button type="button" onClick={() => setReviewUser(user)}>Review</button>
                           <button type="button" onClick={() => setDevicePanelUserId(user.id)}>View Devices</button>
-                          {user.role === 'client' && user.approval_status === 'approved' && user.client_id && <button type="button" onClick={() => setLinkUser(user)}>Laravel links</button>}
+                          {user.role === 'client' && user.approval_status === 'approved' && <button type="button" onClick={() => setLinkUser(user)}>Laravel links</button>}
                           {user.id !== currentUserId && <button type="button" onClick={() => openEdit(user)}>Edit</button>}
                           {user.role !== 'administrator' && <button type="button" disabled={Boolean(busy) || !user.deletion_supported || user.deletion_policy !== 'non_admin_only' || !currentUserId || user.id === currentUserId} onClick={() => { setDeleteUser(user); setForceDelete(true); setConfirmEmail(''); setDeleteError(''); }}><ActionIcon name="delete" />Force Delete</button>}
                           {user.approval_status !== 'approved' && (
@@ -719,7 +720,7 @@ export default function UsersPage() {
         {deleteError && <p role="alert" className="country-page-error">{deleteError}</p>}
         <div className="user-actions"><button type="button" disabled={Boolean(busy)} onClick={() => setDeleteUser(null)}>Cancel</button><button type="button" disabled={Boolean(busy) || confirmEmail !== deleteUser.email} onClick={() => void removeUser()}>{busy ? 'Deleting…' : forceDelete ? 'Force Delete' : 'Delete'}</button></div>
       </section></div>}
-      {linkUser?.client_id && <LaravelLinksPanel tenantId={linkUser.client_id} companyName={linkUser.company_name} onClose={() => setLinkUser(null)} />}
+      {linkUser && <LaravelLinksPanel userId={linkUser.id} userLabel={linkUser.full_name || linkUser.email} onClose={() => setLinkUser(null)} />}
       {reviewUser && <div className="company-verify-backdrop" onMouseDown={() => setReviewUser(null)}><section className="company-verify-modal" role="dialog" aria-modal="true" aria-labelledby="review-user-title" onMouseDown={(event) => event.stopPropagation()}><button type="button" className="company-verify-close" onClick={() => setReviewUser(null)} aria-label="Close">×</button><span>ACCOUNT REVIEW</span><h2 id="review-user-title">{reviewUser.full_name || 'Unnamed user'}</h2><p><b>Email:</b> {reviewUser.email}</p><p><b>Company:</b> {reviewUser.company_name || '-'}</p><p><b>Registration:</b> {formatDate(reviewUser.registration_date)}</p><p><b>Status:</b> {reviewUser.approval_status}</p><div className="user-actions">{reviewUser.approval_status !== 'approved' && <button onClick={() => { setReviewUser(null); void action(reviewUser, { approval_status: 'approved' }, 'User approved.'); }} data-action="approve" title="Approve"><ActionIcon name="approve" /><span className="aipt-action-label">Approve</span></button>}{reviewUser.approval_status !== 'rejected' && <button onClick={() => { setReviewUser(null); void action(reviewUser, { approval_status: 'rejected' }, 'User rejected.'); }}>Reject</button>}<button type="button" onClick={() => setReviewUser(null)} data-action="cancel" title="Close"><ActionIcon name="cancel" /><span className="aipt-action-label">Close</span></button></div></section></div>}
       {devicePanelUserId && <DeviceManagementPanel userId={devicePanelUserId} onClose={() => setDevicePanelUserId(null)} canRevoke />}
       {inviteOpen && <InviteClientUserModal onClose={() => setInviteOpen(false)} onSent={(message) => { setNotice(message); void load(); }} />}

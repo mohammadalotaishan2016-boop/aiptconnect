@@ -28,7 +28,7 @@ create table public.clients (
   email varchar(320) not null, phone varchar(80) not null,
   client_type varchar(40) not null check (client_type in ('Corporate', 'Law Firm', 'Consultant', 'Individual')),
   address text not null, country_id uuid not null references public.countries(id), notes text not null default '',
-  status varchar(20) not null default 'Active', created_at timestamptz not null default now(),
+  status varchar(20) not null default 'Active' check (status in ('Active', 'Inactive')), created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(), deleted_at timestamptz);
 alter table public.clients enable row level security;
 

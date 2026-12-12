@@ -47,7 +47,7 @@ $$;
 -- The caller's tenant for client-side RLS. The AUTHORITATIVE source is client_memberships, not profiles.client_id:
 --   * caller must be role 'client' with profile status 'active';
 --   * caller must have EXACTLY ONE membership with status 'approved' (zero or several -> null -> no access);
---   * that company must not be soft-deleted.
+--   * that company must not be soft-deleted and must have status 'Active' (an Inactive company gives no access).
 -- profiles.client_id is deliberately ignored, so a conflicting profiles.client_id can never widen or change access.
 -- Pending, rejected and suspended memberships never count.
 create or replace function public.current_client_tenant_id()
@@ -67,7 +67,7 @@ as $$
   )
   select a.client_id
   from approved a
-  join public.clients c on c.id = a.client_id and c.deleted_at is null
+  join public.clients c on c.id = a.client_id and c.deleted_at is null and c.status = 'Active'
   where (select count(*) from approved) = 1;
 $$;
 
