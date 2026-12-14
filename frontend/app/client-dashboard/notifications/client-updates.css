@@ -1,27 +1,32 @@
 /* Client Updates section: reuses the Requirements card design (client-requirements.css); only additions here. */
-.client-updates { min-height: 0; padding-bottom: 8px; }
+.reference-requirements.client-updates { --req-muted: var(--client-text, #000); min-height: 0; padding-bottom: 8px; background: var(--client-page-bg, #f8f7fd); }
 .client-updates .requirements-header h2 { margin: 0; color: var(--req-ink); font-size: 28px; line-height: 1.25; font-weight: 700; }
+.client-updates .requirements-card { box-shadow: 0 4px 14px var(--client-shadow, rgba(0, 0, 0, .08)); transition: box-shadow .2s; }
+.client-updates .requirements-card:hover { box-shadow: 0 8px 22px var(--client-shadow, rgba(0, 0, 0, .12)); }
 .client-update-date { color: var(--req-muted); font-size: 14px; }
 .client-update-text { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .client-update-body { padding-top: 8px; border-top: 1px solid var(--req-border); }
-.client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-brand); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-ink); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 
-/* Slow rise: header, filters, toolbar, then each card fade in and move up slowly, one after another (delay capped). */
-.client-update-rise { animation: client-update-rise 1.1s cubic-bezier(.16,.84,.3,1) both; animation-delay: calc(min(var(--i, 0), 10) * 180ms); }
-.client-update-body { animation: client-update-rise .9s cubic-bezier(.16,.84,.3,1) both; }
-@keyframes client-update-rise { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
+/* Rise: header, filters, toolbar, then each card fade in and move up, one after another (delay capped). */
+.client-update-rise { animation: client-update-rise .45s cubic-bezier(.22, .61, .36, 1) both; animation-delay: calc(min(var(--i, 0), 10) * 80ms); }
+.client-update-body { animation: client-update-rise .35s cubic-bezier(.22, .61, .36, 1) both; }
+@keyframes client-update-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
 
 /* Search, filters, flags and pagination (reuse the Requirements filter card; only additions here). */
-.client-updates-filters { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); margin-top: 16px; }
-.client-updates-search { display: flex; height: 44px; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--req-border); border-radius: 8px; background: #fff; font-weight: 400; }
-.client-updates-search:focus-within { border-color: var(--req-brand); }
-.client-updates-search svg { width: 17px; height: 17px; flex: none; color: var(--req-brand); }
-.client-updates-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--req-ink); font: inherit; }
-.client-updates .reference-country { gap: 7px; padding: 4px 10px 4px 6px; font-size: 14px; }
+.client-updates .client-updates-filters { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); align-items: end; margin-top: 16px; }
+.client-updates .client-updates-filters select { font-weight: 400; cursor: pointer; }
+.client-updates .client-updates-search { display: flex; height: 44px; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--req-border); border-radius: 8px; background: var(--client-surface, #fff); font-weight: 400; }
+.client-updates .client-updates-search:focus-within { border-color: var(--req-brand); box-shadow: 0 0 0 3px var(--client-primary-focus, rgba(132, 102, 231, .24)); }
+.client-updates .client-updates-search svg { width: 18px; height: 18px; flex: none; color: var(--req-ink); }
+/* Beats the shared `.requirements-filters input[type="search"]` box so the input sits inside the search field. */
+.client-updates .client-updates-search input[type="search"] { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--req-ink); font: inherit; }
+.client-updates .client-updates-search input[type="search"]::placeholder { color: var(--req-ink); opacity: .55; }
+.client-updates .reference-country { gap: 7px; padding: 4px 10px 4px 6px; color: var(--req-ink); font-size: 14px; }
 .client-updates .reference-country img { width: 24px; height: 17px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
 .client-updates .aipt-pagination { margin-top: 18px; }
-@media (max-width: 900px) { .client-updates-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .client-updates-filters { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .client-updates .client-updates-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .client-updates .client-updates-filters { grid-template-columns: minmax(0, 1fr); } }
 
 /* Skeleton cards while loading (no spinner). */
 .client-update-skeleton { display: grid; grid-template-columns: 1fr; gap: 10px; min-height: 104px; }
@@ -29,6 +34,12 @@
 .client-update-skeleton span:first-child { width: 40%; }
 .client-update-skeleton span:last-child { width: 85%; }
 @keyframes client-update-shimmer { to { background-position: -200% 0; } }
+
+/* The client theme is light only: keep this section white with black text when the OS is in dark mode (Requirements page unchanged). */
+@media (prefers-color-scheme: dark) {
+  .reference-requirements.client-updates { --req-brand: var(--client-primary-active, #6247c4); --req-tint: var(--client-primary-soft, #f1eefa); --req-tint-strong: var(--client-primary-border, #c3b5f3); --req-border: var(--client-primary-border, #c3b5f3); --req-ink: var(--client-text, #000); background: var(--client-page-bg, #f8f7fd); color: var(--req-ink); }
+  .client-updates :is(.requirements-filters, .requirements-card, .requirements-empty, .requirements-secondary, .requirements-filters select) { background: var(--client-surface, #fff); color: var(--req-ink); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .client-update-rise, .client-update-body, .client-update-skeleton span { animation: none; }

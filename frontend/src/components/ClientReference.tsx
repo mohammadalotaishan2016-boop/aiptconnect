@@ -76,7 +76,7 @@ export function ReferenceCountryBadge({ country }: { country: ReferenceCountry }
   const flag = /^https?:\/\//i.test(country.flag_url || '') ? country.flag_url : '';
   return <span className="reference-country">{flag && !failed ? <img src={flag} alt="" onError={() => setFailed(true)} /> : country.abbreviation && <span className="reference-country-code" aria-hidden="true">{country.abbreviation}</span>}<span>{country.name}</span></span>;
 }
-export function ReferenceSearchIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg>; }
+export function ReferenceSearchIcon() { return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></svg>; }
 export function ReferencePagination({ page, total, onChange, pageSize = 10, onPageSizeChange = () => {}, allowAll = false, loading = false }: { page: number; total: number; onChange: (page: number) => void; pageSize?: number; onPageSizeChange?: (size: number) => void; allowAll?: boolean; loading?: boolean }) {
   return <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={onChange} onPageSizeChange={onPageSizeChange} allowAll={allowAll} loading={loading} />;
 }
