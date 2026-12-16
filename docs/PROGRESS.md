@@ -1373,3 +1373,10 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 - Issue 4: cached name is read from the local session (`getSession`) before the network checks.
 - Tests: `tsc` 0 errors; `laravel-api-test.cjs <repo>/frontend` 17/17; `client-permissions-regression.cjs` PASS; anonymous GET `/api/client/laravel-profile` → 401. End-to-end still blocked (no test client account).
 - Still open: G7 lighter company-name endpoint / TTL cache (issue 5); route returns full profile (issue 6).
+**L4a QA round 2 fixes (user approved 2026-12-16, commit `1809962`):**
+- Session ends ONLY on Laravel's "Client session is missing or expired" 401 (`laravelClientMe`); integration 401s (key/signature/clock/nonce), 200 without profile and 5xx throw 502 → name fallback, no sign-out.
+- Session-end sign-out is `scope: 'local'` (this device only, same as middleware).
+- Email mismatch (leftover cookies from another account) clears Laravel cookies without ending the current session.
+- Company cache also cleared on no-user and device-revoked paths; Welcome `<strong>` keyed so a stale translation is never kept.
+- Tests: `tsc` 0 errors; `laravel-api-test.cjs <repo>/frontend` 26/26 (9 new `laravelClientMe` cases).
+- Live login with test account `client@example.com` (local Laravel, credentials from user, not stored): Laravel accepted the password; app returned 403 `not_linked` — no active Supabase client profile with that email. End-to-end tests 1–4, 7 still need an administrator to invite `client@example.com` as a client (user's 2026-12-16 decision: invite flow only, no auto-create).
