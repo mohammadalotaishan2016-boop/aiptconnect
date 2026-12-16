@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
 import { can } from './src/lib/permissions';
 import { destinations } from './src/lib/auth/role-routing';
+import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
 
 const CLIENT_PREFIXES = ['/client-dashboard'];
 const ADMIN_PREFIXES = ['/admin'];
@@ -126,6 +127,22 @@ export async function middleware(request: NextRequest) {
       target.search = '';
       return withSecurityHeaders(NextResponse.redirect(target));
     }
+  }
+
+  // Laravel client login: once the Laravel token cookie has expired, the session is ended (not silently kept).
+  if (
+    isClientRoute &&
+    request.cookies.get(LARAVEL_SESSION_COOKIE)?.value &&
+    !request.cookies.get(LARAVEL_TOKEN_COOKIE)?.value
+  ) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = '/login';
+    loginUrl.search = '?session_expired=1';
+    const expired = NextResponse.redirect(loginUrl);
+    response.cookies.getAll().forEach((cookie) => expired.cookies.set(cookie));
+    expired.cookies.delete(LARAVEL_SESSION_COOKIE);
+    return withSecurityHeaders(expired);
   }
 
   // Device session validation for client routes

@@ -1336,3 +1336,19 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 - Text is black (muted, ack, flags label); section keeps white cards and black text in OS dark mode; soft card shadow.
 - Animation faster per user: 0.45s, 28px rise, 80 ms stagger (was 1.1s / 48px / 180 ms); Read more body 0.35s. Off with prefers-reduced-motion.
 - **Tests:** `tsc` 0 errors; CSS parses (postcss). No browser check (needs a client login).
+
+## Laravel client login → AIPTConnect (2026-12-16, branch: task/laravel-client-login, committed locally, not pushed)
+**Decisions (user):** (1) bridge to Supabase: Laravel checks the client's password, then the server opens a normal Supabase session for the EXISTING active `client` profile with the same email (no auto-created accounts; one auth system); (2) Laravel first, then the existing Supabase login unchanged; (3) device limit enforced (over limit = hard deny, no approval flow for Laravel logins).
+**Laravel:** no change. Uses existing `POST /api/external/client/login`, `GET /client/me`, `POST /client/logout` (signed `api.integration`, 5 tries/min throttle, active check, 120-min token).
+**Changed (frontend only, no DB, no packages):**
+- `src/lib/laravel-api.ts`: signing moved into one shared `laravelSignedRequest` (GET/POST, body hash, X-CLIENT-TOKEN); `laravelGet` unchanged in behaviour; new `laravelClientLogin/Me/Logout`.
+- `src/lib/auth/laravel-bridge.ts` (new): profile must be role client + active + `clients.email` = email (same rule as ClientShell); same status codes/messages and device-limit rule as the login Edge Function; session via `generateLink(magiclink)` + server `verifyOtp` (no email sent); Laravel token in httpOnly cookie `aipt-laravel-token` (expires with Laravel token) + marker `aipt-laravel-session`.
+- `src/lib/auth/laravel-session.ts` (new): cookie names/options (Edge-safe).
+- `app/api/auth/login/route.ts`: 400 on missing/invalid email or password; Laravel first; Laravel 401/unreachable/refused → existing Supabase path; 403 inactive → `account_inactive`; 429 passed through. Supabase-path success clears any leftover Laravel cookies.
+- `app/api/client/laravel-profile/route.ts` (new): client-only; returns own Laravel profile; Laravel email must equal session email.
+- `app/api/auth/laravel-logout/route.ts` (new): revokes Laravel token, clears cookies; called from `AccountMenu` sign-out and `ClientShell` denial.
+- `middleware.ts`: client routes: Laravel marker present but token cookie gone → Supabase local sign-out, redirect `/login?session_expired=1`.
+- `app/login/page.tsx`: logic only (skip browser `signInWithPassword` when server set the session; modal for `account_inactive`/`not_linked`; session-expired message). No design change.
+**Tests:** `tsc` 0 errors; existing `laravel-api-test.cjs` 17/17; local Laravel (127.0.0.1:8000): wrong password → invalid, unknown email → invalid, bad API key → unavailable (logged), bad client token → null; local Next: missing credentials 400, anonymous profile 401, logout clears cookies, `/client-dashboard` without session → `/login`. Lint unavailable (no ESLint config).
+**Not yet tested (need user):** valid login, inactive client, bridge/device limit, expiry, data isolation end-to-end. Blocked because `frontend/.env.local` `LARAVEL_API_URL` points to production Laravel (aipterp.com) and a test needs a local portal client (known password) whose email matches an active Supabase client profile.
+**Known items:** devices created by Laravel logins store user_agent/ip but not parsed device_name/browser/OS (parser lives only in the Deno Edge Function). `LARAVEL_API_PRIVATE_KEY` was printed in a session tool output: rotate it.

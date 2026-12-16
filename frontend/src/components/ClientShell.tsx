@@ -64,6 +64,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       if (role !== 'client' || status !== 'active' || !profile?.client_id || !authenticatedEmail || linkedEmail !== authenticatedEmail) {
         setAccessState('denied');
         window.sessionStorage.removeItem('aipt-client-access-ok');
+        await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
         await supabase.auth.signOut();
         window.sessionStorage.setItem('aipt-auth-message', 'This account is not approved or its registered client email is not correctly linked.');
         router.replace('/login');

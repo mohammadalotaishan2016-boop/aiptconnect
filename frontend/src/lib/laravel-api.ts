@@ -20,12 +20,13 @@ export function normalizePrivateKey(value: string | undefined): string {
   return `-----BEGIN ${pem[1]}-----\n${body}\n-----END ${pem[1]}-----\n`;
 }
 
+type LaravelConfig = { baseUrl: URL; externalPath: string; apiKey: string; privateKey: string };
+
 /**
- * Signed GET to the Laravel external API (server-only).
- * `source = 'all'` calls LARAVEL_API_PATH (/api/external/clients); any other source calls
- * /api/external/data?source=X. Laravel 5xx details are logged server-side, never returned.
+ * Reads and checks the Laravel connection settings (server env only). `externalPath` is LARAVEL_API_PATH
+ * without a trailing slash, e.g. /api/external/clients. Throws a safe LaravelApiError when misconfigured.
  */
-export async function laravelGet(source: string): Promise<{ data: unknown } & Record<string, unknown>> {
+function laravelConfig(): LaravelConfig {
   const apiBase = process.env.LARAVEL_API_URL?.trim().replace(/\/+$/, '');
   const configuredPath = process.env.LARAVEL_API_PATH?.trim();
   const apiKey = process.env.LARAVEL_API_KEY?.trim();
@@ -41,49 +42,83 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
     console.error('laravel-api: LARAVEL_API_URL must be https (or http on 127.0.0.1/localhost).');
     throw new LaravelApiError('External data connection is misconfigured.', 503);
   }
+  return { baseUrl, externalPath: configuredPath.replace(/\/+$/, ''), apiKey, privateKey };
+}
 
-  const path = configuredPath.replace(/\/+$/, '');
-  const endpointPath = source === 'all'
-    ? path
-    : path.endsWith('/clients')
-      ? `${path.slice(0, -'/clients'.length)}/data`
-      : '';
-  if (!endpointPath) {
-    throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support the selected data source.', 503);
-  }
+/** Swaps the trailing /clients of LARAVEL_API_PATH for `suffix` (e.g. /data, /client/login); '' when it does not end in /clients. */
+function externalEndpoint(externalPath: string, suffix: string): string {
+  return externalPath.endsWith('/clients') ? `${externalPath.slice(0, -'/clients'.length)}${suffix}` : '';
+}
 
-  const upstreamUrl = new URL(`${baseUrl.origin}${endpointPath}`);
-  if (source !== 'all') upstreamUrl.searchParams.set('source', source);
+/**
+ * One signed request to the Laravel external API (X-API-KEY, X-TIMESTAMP, X-NONCE, RSA-SHA256 X-SIGNATURE over
+ * method, path, timestamp, nonce and body hash). Returns Laravel's status and parsed JSON (null when not JSON).
+ * Throws LaravelApiError(503) when Laravel cannot be reached. Never logs the body, headers or keys.
+ */
+async function laravelSignedRequest(
+  config: LaravelConfig,
+  method: 'GET' | 'POST',
+  url: URL,
+  options: { body?: unknown; clientToken?: string } = {},
+): Promise<{ status: number; ok: boolean; body: unknown }> {
+  const payload = options.body === undefined ? '' : JSON.stringify(options.body);
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const nonce = randomBytes(16).toString('hex');
-  const bodyHash = createHash('sha256').update('').digest('hex');
+  const bodyHash = createHash('sha256').update(payload).digest('hex');
   const signer = createSign('RSA-SHA256');
-  signer.update(['GET', upstreamUrl.pathname, timestamp, nonce, bodyHash].join('\n'));
+  signer.update([method, url.pathname, timestamp, nonce, bodyHash].join('\n'));
   signer.end();
-  const signature = signer.sign(privateKey, 'base64');
+  const signature = signer.sign(config.privateKey, 'base64');
 
-  const upstream = await fetch(upstreamUrl, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      'X-API-KEY': apiKey,
-      'X-TIMESTAMP': timestamp,
-      'X-NONCE': nonce,
-      'X-SIGNATURE': signature,
-    },
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-API-KEY': config.apiKey,
+    'X-TIMESTAMP': timestamp,
+    'X-NONCE': nonce,
+    'X-SIGNATURE': signature,
+  };
+  if (payload) headers['Content-Type'] = 'application/json';
+  if (options.clientToken) headers['X-CLIENT-TOKEN'] = options.clientToken;
+
+  const upstream = await fetch(url, {
+    method,
+    headers,
+    body: payload || undefined,
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),
   }).catch(() => null);
 
   if (!upstream) {
-    console.error(`laravel-api: Laravel API unreachable at ${baseUrl.origin}`);
+    console.error(`laravel-api: Laravel API unreachable at ${config.baseUrl.origin}`);
     throw new LaravelApiError('Unable to reach the Laravel API. Please try again later.', 503);
   }
   const body = await upstream.json().catch(() => null);
+  return { status: upstream.status, ok: upstream.ok, body };
+}
+
+function laravelMessage(body: unknown, fallback: string): string {
+  return body && typeof body === 'object' && 'message' in body && typeof body.message === 'string' ? body.message : fallback;
+}
+
+/**
+ * Signed GET to the Laravel external API (server-only).
+ * `source = 'all'` calls LARAVEL_API_PATH (/api/external/clients); any other source calls
+ * /api/external/data?source=X. Laravel 5xx details are logged server-side, never returned.
+ */
+export async function laravelGet(source: string): Promise<{ data: unknown } & Record<string, unknown>> {
+  const config = laravelConfig();
+  const endpointPath = source === 'all' ? config.externalPath : externalEndpoint(config.externalPath, '/data');
+  if (!endpointPath) {
+    throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support the selected data source.', 503);
+  }
+
+  const upstreamUrl = new URL(`${config.baseUrl.origin}${endpointPath}`);
+  if (source !== 'all') upstreamUrl.searchParams.set('source', source);
+  const upstream = await laravelSignedRequest(config, 'GET', upstreamUrl);
+  const body = upstream.body;
+
   if (!upstream.ok) {
-    const message = body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
-      ? body.message
-      : 'Laravel returned an error.';
+    const message = laravelMessage(body, 'Laravel returned an error.');
     if (upstream.status >= 500) {
       // Laravel 5xx messages can contain raw SQL, host and database names. Log server-side only.
       console.error(`laravel-api: Laravel ${upstream.status} for source=${source}:`, message);
@@ -102,6 +137,86 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
     throw new LaravelApiError('Laravel returned an unexpected JSON response.', 502);
   }
   return body as { data: unknown } & Record<string, unknown>;
+}
+
+/*
+ * Laravel portal-client login (POST /api/external/client/login, /client/me, /client/logout).
+ * Laravel stays the source of truth for client passwords; these helpers never log passwords or client tokens.
+ * Laravel answers 401/403 both for refused integration credentials and for the client's own login, so the
+ * exact client-login messages from ExternalDataController::clientLogin are matched to tell them apart.
+ */
+const CLIENT_INVALID_MESSAGE = 'Invalid login or password.';
+const CLIENT_INACTIVE_PREFIX = 'This account is not active';
+
+export type LaravelClientLoginResult =
+  | { kind: 'ok'; token: string; expiresAt: Date }
+  | { kind: 'invalid' }
+  | { kind: 'inactive' }
+  | { kind: 'throttled'; retryAfter: number }
+  | { kind: 'unavailable' };
+
+function clientEndpoint(config: LaravelConfig, suffix: string): URL | null {
+  const path = externalEndpoint(config.externalPath, suffix);
+  return path ? new URL(`${config.baseUrl.origin}${path}`) : null;
+}
+
+/** Checks a client's email + password with Laravel. 'unavailable' means Laravel could not decide (not configured, down, refused us). */
+export async function laravelClientLogin(email: string, password: string): Promise<LaravelClientLoginResult> {
+  try {
+    const config = laravelConfig();
+    const url = clientEndpoint(config, '/client/login');
+    if (!url) return { kind: 'unavailable' };
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: { login: email, password } });
+    const message = laravelMessage(body, '');
+
+    if (status === 200) {
+      const data = body && typeof body === 'object' && 'data' in body ? (body.data as Record<string, unknown> | null) : null;
+      const token = typeof data?.token === 'string' ? data.token : '';
+      const expiresAt = new Date(typeof data?.expires_at === 'string' ? data.expires_at : '');
+      if (!token || Number.isNaN(expiresAt.getTime())) {
+        console.error('laravel-api: client login returned an unexpected response shape.');
+        return { kind: 'unavailable' };
+      }
+      return { kind: 'ok', token, expiresAt };
+    }
+    if (status === 401 && message === CLIENT_INVALID_MESSAGE) return { kind: 'invalid' };
+    if (status === 403 && message.startsWith(CLIENT_INACTIVE_PREFIX)) return { kind: 'inactive' };
+    if (status === 429) {
+      const meta = body && typeof body === 'object' && 'meta' in body ? (body.meta as { retry_after?: unknown } | null) : null;
+      return { kind: 'throttled', retryAfter: Number(meta?.retry_after) || 60 };
+    }
+    console.error(`laravel-api: client login not decided by Laravel (${status}):`, message.slice(0, 200));
+    return { kind: 'unavailable' };
+  } catch (cause) {
+    if (!(cause instanceof LaravelApiError)) console.error('laravel-api: client login error:', cause instanceof Error ? cause.message : cause);
+    return { kind: 'unavailable' };
+  }
+}
+
+/** The logged-in client's own Laravel profile, or null when the token is missing, expired or revoked. */
+export async function laravelClientMe(token: string): Promise<Record<string, unknown> | null> {
+  const config = laravelConfig();
+  const url = clientEndpoint(config, '/client/me');
+  if (!url) throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support client login.', 503);
+  const { status, body } = await laravelSignedRequest(config, 'GET', url, { clientToken: token });
+  if (status === 401) return null;
+  if (status !== 200 || !body || typeof body !== 'object' || !('data' in body)) {
+    console.error(`laravel-api: client profile failed (${status}).`);
+    throw new LaravelApiError('Your profile could not be loaded. Please try again later.', 502);
+  }
+  const profile = (body.data as { profile?: unknown } | null)?.profile;
+  return profile && typeof profile === 'object' ? (profile as Record<string, unknown>) : null;
+}
+
+/** Revokes the client's Laravel token. Best effort: never throws. */
+export async function laravelClientLogout(token: string): Promise<void> {
+  try {
+    const config = laravelConfig();
+    const url = clientEndpoint(config, '/client/logout');
+    if (url) await laravelSignedRequest(config, 'POST', url, { clientToken: token });
+  } catch {
+    // Token expires on its own in Laravel after its TTL.
+  }
 }
 
 /** Maps any thrown error to a safe JSON status + message (auth 401/403, Laravel errors, else 500). */

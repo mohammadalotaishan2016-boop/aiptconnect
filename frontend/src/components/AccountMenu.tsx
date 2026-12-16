@@ -45,6 +45,8 @@ export default function AccountMenu({
 
   const signOut = async () => {
     const supabase = getSupabaseBrowserClient();
+    // Also ends a Laravel client session, if this login came through Laravel. Never blocks sign-out.
+    await fetch("/api/auth/laravel-logout", { method: "POST" }).catch(() => undefined);
     if (supabase) await supabase.auth.signOut();
     router.replace("/login");
   };

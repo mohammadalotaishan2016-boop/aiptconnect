@@ -30,6 +30,9 @@ export default function LoginPage() {
     if (new URLSearchParams(window.location.search).get('config_error') === 'supabase') {
       setServerError('Supabase configuration is missing. Please contact support or try again after deployment configuration is restored.');
     }
+    if (new URLSearchParams(window.location.search).get('session_expired') === '1') {
+      setServerError('Your session has expired. Please log in again.');
+    }
 
     const message = window.sessionStorage.getItem('aipt-auth-message');
     if (message) {
@@ -112,13 +115,16 @@ export default function LoginPage() {
       }
 
       if (response.ok && body.ok) {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
-        if (signInError) {
-          setServerError('Sign-in failed. Please try again.');
-          return;
+        // Laravel client login: the server already opened the session (httpOnly cookies).
+        if (body.session !== 'set') {
+          const { error: signInError } = await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          });
+          if (signInError) {
+            setServerError('Sign-in failed. Please try again.');
+            return;
+          }
         }
         // Set the device fingerprint as an httpOnly cookie for middleware validation
         await fetch('/api/auth/set-device-cookie', {
@@ -149,6 +155,10 @@ export default function LoginPage() {
         }
         if (code === 'account_suspended') {
           setModal({ type: 'status', message: 'Your account has been suspended. Please contact the administrator for assistance.' });
+          return;
+        }
+        if (code === 'account_inactive' || code === 'not_linked') {
+          setModal({ type: 'status', message: body.error });
           return;
         }
         if (code === 'account_deactivated') {
