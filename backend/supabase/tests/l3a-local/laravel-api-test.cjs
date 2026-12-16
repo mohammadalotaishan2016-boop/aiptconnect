@@ -31,7 +31,7 @@ Module._load = function (request, parent, ...rest) {
 require.extensions['.ts'] = (module, filename) => {
   module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: 1, target: 9, esModuleInterop: true }, fileName: filename }).outputText, filename);
 };
-const { laravelGet, laravelErrorResponse, LaravelApiError } = require(path.join(FRONT, 'src/lib/laravel-api.ts'));
+const { laravelGet, laravelClientMe, laravelErrorResponse, LaravelApiError } = require(path.join(FRONT, 'src/lib/laravel-api.ts'));
 const { linkErrorResponse } = require(path.join(FRONT, 'src/lib/laravel-clients.ts'));
 
 let lastHeaders = null, logs = [];
@@ -73,6 +73,27 @@ const FRIENDLY = 'The Laravel connection was refused. Please contact support.';
   r = await attempt();
   check('Laravel 200 still returns data (unchanged)', Array.isArray(r.body?.data) && r.body.data.length === 1);
   check('request is still signed (X-SIGNATURE, X-NONCE, X-TIMESTAMP, X-API-KEY)', ['X-SIGNATURE', 'X-NONCE', 'X-TIMESTAMP', 'X-API-KEY'].every(h => lastHeaders[h]));
+
+  // L4a: laravelClientMe returns null (session ended) ONLY for Laravel's own invalid-client-token answer.
+  const me = async () => { try { return { value: await laravelClientMe('client-token-x') }; } catch (e) { return { error: e }; } };
+  mockLaravel(401, { success: false, message: 'Client session is missing or expired. Log in again.' });
+  r = await me();
+  check('client/me 401 invalid client token -> null (session ended)', r.value === null && !r.error, `${r.error?.message}`);
+  for (const message of ['Invalid signature.', 'Invalid API key.', 'Request timestamp expired.', '']) {
+    mockLaravel(401, { success: false, message });
+    r = await me();
+    check(`client/me 401 "${message}" -> error 502, not session end`, r.error instanceof LaravelApiError && r.error.status === 502, `${r.value} ${r.error?.status}`);
+  }
+  mockLaravel(200, { success: true, data: {} });
+  r = await me();
+  check('client/me 200 without profile -> error 502, not session end', r.error?.status === 502, `${r.value}`);
+  mockLaravel(503, { success: false, message: 'down' });
+  r = await me();
+  check('client/me 503 -> error 502, not session end', r.error?.status === 502, `${r.value}`);
+  mockLaravel(200, { success: true, data: { profile: { email: 'a@b.c', company_name: 'ABC CORPORATION' } } });
+  r = await me();
+  check('client/me 200 -> profile with company_name', r.value?.company_name === 'ABC CORPORATION');
+  check('client/me sends X-CLIENT-TOKEN', lastHeaders['X-CLIENT-TOKEN'] === 'client-token-x');
   origError.call(console, `\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
 })().catch(e => { origError.call(console, 'HARNESS ERROR', e); process.exitCode = 1; });

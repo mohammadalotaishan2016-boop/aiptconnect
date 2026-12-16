@@ -31,10 +31,19 @@ export async function GET() {
     };
     if (!token) return ended();
 
+    // null only when Laravel says this client token is invalid/expired/revoked; integration errors throw (no sign-out).
     const profile = await laravelClientMe(token);
+    if (!profile) return ended();
     const sessionEmail = (user.email ?? '').trim().toLowerCase();
-    const laravelEmail = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
-    if (!profile || !sessionEmail || laravelEmail !== sessionEmail) return ended();
+    const laravelEmail = typeof profile.email === 'string' ? profile.email.trim().toLowerCase() : '';
+    if (!sessionEmail || laravelEmail !== sessionEmail) {
+      // Leftover cookies from another account (e.g. a later sign-in that skipped /api/auth/login):
+      // drop them without ending the current, unrelated session and without showing their data.
+      const response = NextResponse.json({ error: EXPIRED }, { status: 401, headers });
+      response.cookies.delete(LARAVEL_TOKEN_COOKIE);
+      response.cookies.delete(LARAVEL_SESSION_COOKIE);
+      return response;
+    }
     return NextResponse.json({ data: profile }, { headers });
   } catch (cause) {
     const { error, status } = laravelErrorResponse(cause, 'client laravel-profile route');

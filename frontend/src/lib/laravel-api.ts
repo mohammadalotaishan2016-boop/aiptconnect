@@ -147,6 +147,8 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
  */
 const CLIENT_INVALID_MESSAGE = 'Invalid login or password.';
 const CLIENT_INACTIVE_PREFIX = 'This account is not active';
+/** ExternalDataController::resolvePortalClient failure (token missing, expired, revoked, or client inactive). */
+const CLIENT_SESSION_MISSING_PREFIX = 'Client session is missing or expired';
 
 export type LaravelClientLoginResult =
   | { kind: 'ok'; token: string; expiresAt: Date }
@@ -199,13 +201,17 @@ export async function laravelClientMe(token: string): Promise<Record<string, unk
   const url = clientEndpoint(config, '/client/me');
   if (!url) throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support client login.', 503);
   const { status, body } = await laravelSignedRequest(config, 'GET', url, { clientToken: token });
-  if (status === 401) return null;
-  if (status !== 200 || !body || typeof body !== 'object' || !('data' in body)) {
+  // Only Laravel's own "client token invalid" answer means revoked/expired. Any other 401 (refused API key,
+  // signature, clock skew, nonce) is our integration's problem and must never end a client's session.
+  if (status === 401 && laravelMessage(body, '').startsWith(CLIENT_SESSION_MISSING_PREFIX)) return null;
+  const profile = status === 200 && body && typeof body === 'object' && 'data' in body
+    ? (body.data as { profile?: unknown } | null)?.profile
+    : null;
+  if (!profile || typeof profile !== 'object') {
     console.error(`laravel-api: client profile failed (${status}).`);
     throw new LaravelApiError('Your profile could not be loaded. Please try again later.', 502);
   }
-  const profile = (body.data as { profile?: unknown } | null)?.profile;
-  return profile && typeof profile === 'object' ? (profile as Record<string, unknown>) : null;
+  return profile as Record<string, unknown>;
 }
 
 /** Revokes the client's Laravel token. Best effort: never throws. */

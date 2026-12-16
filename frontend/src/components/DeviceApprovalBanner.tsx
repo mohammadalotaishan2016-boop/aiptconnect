@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
+import { clearClientCompanyCache } from '../lib/client-company-cache';
 
 interface PendingRequest {
   request_id: string;
@@ -37,6 +38,7 @@ export default function DeviceApprovalBanner({ userId }: Props) {
       .on('broadcast', { event: 'device_revoked' }, async () => {
         // Another device was approved — sign this one out immediately
         await supabase.auth.signOut({ scope: 'local' });
+        clearClientCompanyCache();
         window.sessionStorage.setItem(
           'aipt-auth-message',
           'You have been signed out because a new device was approved to log in.',

@@ -81,7 +81,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       if (cached) setCompanyName(cached);
     });
     void supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) { router.replace('/login'); return; }
+      if (!data.user) { clearClientCompanyCache(); setCompanyName(''); router.replace('/login'); return; }
       setName(data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Client');
       setEmail(data.user.email || '');
       setUserId(data.user.id);
@@ -109,7 +109,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         clearClientCompanyCache();
         window.sessionStorage.removeItem('aipt-client-access-ok');
         await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' }); // this device only, same as middleware expiry
         router.replace('/login?session_expired=1');
       }
     });
@@ -190,7 +190,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         <Link className="client-home-brand" href="/client-dashboard" aria-label="AIP&T home">
           <img className="client-home-brand-logo" src={clientLogoSrc(language)} alt="AIP&T" />
         </Link>
-        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong data-no-translate={companyName ? '' : undefined}>{companyName || name}</strong></h1>
+        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong key={companyName ? 'company' : 'name'} data-no-translate={companyName ? '' : undefined}>{companyName || name}</strong></h1>
         <div className="client-home-account">
           <ClientDashboardLanguageSelector />
           <Link href="/client-dashboard/customer-service" className="client-home-service-btn" aria-label={shellText.customerService}>
