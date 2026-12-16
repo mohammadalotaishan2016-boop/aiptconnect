@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "../lib/supabase/browser";
+import { clearClientCompanyCache } from "../lib/client-company-cache";
 
 type AccountMenuProps = {
   name: string;
@@ -47,6 +48,7 @@ export default function AccountMenu({
     const supabase = getSupabaseBrowserClient();
     // Also ends a Laravel client session, if this login came through Laravel. Never blocks sign-out.
     await fetch("/api/auth/laravel-logout", { method: "POST" }).catch(() => undefined);
+    clearClientCompanyCache();
     if (supabase) await supabase.auth.signOut();
     router.replace("/login");
   };

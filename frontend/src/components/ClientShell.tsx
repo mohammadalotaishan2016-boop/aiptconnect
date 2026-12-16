@@ -9,6 +9,8 @@ import AccountMenu from './AccountMenu';
 import ClientDashboardLanguageSelector, { clientLogoSrc, isDashboardLanguage } from './ClientDashboardLanguageSelector';
 import type { DashboardLanguage } from './ClientDashboardLanguageSelector';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
+import { clearClientCompanyCache, readClientCompany, writeClientCompany } from '../lib/client-company-cache';
+import { LARAVEL_SESSION_ENDED } from '../lib/auth/laravel-session';
 
 const ClientAutoTranslator = dynamic(() => import('./ClientAutoTranslator'), { ssr: false });
 
@@ -33,23 +35,25 @@ const readableDashboardRoutes: Record<string, string> = {
 type CardRouteGate = { pathname: string; state: 'checking' | 'allowed' | 'blocked' };
 
 // Welcome name = company_name from the signed-in client's own Laravel portal record (server-verified route).
-// Cached per user for instant display after refresh; never blocks; falls back to the existing name.
-async function loadCompanyName(userId: string, setCompanyName: (value: string) => void) {
-  const cacheKey = `aipt-client-company:${userId}`;
-  const cached = window.sessionStorage.getItem(cacheKey);
-  if (cached) setCompanyName(cached);
+// Never blocks; falls back to the existing name. Returns 'ended' when a Laravel-login session was revoked.
+async function loadCompanyName(userId: string, setCompanyName: (value: string) => void): Promise<'ok' | 'ended'> {
   try {
     const response = await fetch('/api/client/laravel-profile', { cache: 'no-store' });
-    if (response.status === 401) { window.sessionStorage.removeItem(cacheKey); setCompanyName(''); return; }
-    if (!response.ok) return;
+    if (response.status === 401) {
+      const body = await response.json().catch(() => ({}));
+      writeClientCompany(userId, '');
+      setCompanyName('');
+      return body?.code === LARAVEL_SESSION_ENDED ? 'ended' : 'ok';
+    }
+    if (!response.ok) return 'ok';
     const body = await response.json().catch(() => ({}));
     const value = typeof body?.data?.company_name === 'string' ? body.data.company_name.trim() : '';
-    if (value) window.sessionStorage.setItem(cacheKey, value);
-    else window.sessionStorage.removeItem(cacheKey);
+    writeClientCompany(userId, value);
     setCompanyName(value);
   } catch {
     // Laravel unreachable: keep the cached or fallback name.
   }
+  return 'ok';
 }
 
 export default function ClientShell({ children }: { children: React.ReactNode }) {
@@ -71,6 +75,11 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
+    // Show the cached company name at once (local session read, no network); verified below.
+    void supabase.auth.getSession().then(({ data }) => {
+      const cached = data.session?.user.id ? readClientCompany(data.session.user.id) : '';
+      if (cached) setCompanyName(cached);
+    });
     void supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) { router.replace('/login'); return; }
       setName(data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Client');
@@ -84,6 +93,8 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       const status = String(profile?.status || '').toLowerCase();
       if (role !== 'client' || status !== 'active' || !profile?.client_id || !authenticatedEmail || linkedEmail !== authenticatedEmail) {
         setAccessState('denied');
+        setCompanyName('');
+        clearClientCompanyCache();
         window.sessionStorage.removeItem('aipt-client-access-ok');
         await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
         await supabase.auth.signOut();
@@ -93,7 +104,14 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       }
       window.sessionStorage.setItem('aipt-client-access-ok', '1');
       setAccessState('allowed');
-      void loadCompanyName(data.user.id, setCompanyName);
+      if (await loadCompanyName(data.user.id, setCompanyName) === 'ended') {
+        // Laravel token revoked/expired for a Laravel-login session: end the session (same as middleware expiry).
+        clearClientCompanyCache();
+        window.sessionStorage.removeItem('aipt-client-access-ok');
+        await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
+        await supabase.auth.signOut();
+        router.replace('/login?session_expired=1');
+      }
     });
   }, [router]);
 
@@ -172,7 +190,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         <Link className="client-home-brand" href="/client-dashboard" aria-label="AIP&T home">
           <img className="client-home-brand-logo" src={clientLogoSrc(language)} alt="AIP&T" />
         </Link>
-        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong>{companyName || name}</strong></h1>
+        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong data-no-translate={companyName ? '' : undefined}>{companyName || name}</strong></h1>
         <div className="client-home-account">
           <ClientDashboardLanguageSelector />
           <Link href="/client-dashboard/customer-service" className="client-home-service-btn" aria-label={shellText.customerService}>

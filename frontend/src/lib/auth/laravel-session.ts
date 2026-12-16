@@ -10,6 +10,9 @@ export const LARAVEL_TOKEN_COOKIE = 'aipt-laravel-token';
  */
 export const LARAVEL_SESSION_COOKIE = 'aipt-laravel-session';
 
+/** API error code: this Laravel-login session has ended (token revoked/expired); the client must sign out. */
+export const LARAVEL_SESSION_ENDED = 'laravel_session_ended';
+
 /** The marker lives at most this long (seconds); the Supabase session itself is also checked on every request. */
 export const LARAVEL_SESSION_MARKER_MAX_AGE = 60 * 60 * 24 * 30;
 
