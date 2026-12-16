@@ -32,11 +32,32 @@ const readableDashboardRoutes: Record<string, string> = {
 };
 type CardRouteGate = { pathname: string; state: 'checking' | 'allowed' | 'blocked' };
 
+// Welcome name = company_name from the signed-in client's own Laravel portal record (server-verified route).
+// Cached per user for instant display after refresh; never blocks; falls back to the existing name.
+async function loadCompanyName(userId: string, setCompanyName: (value: string) => void) {
+  const cacheKey = `aipt-client-company:${userId}`;
+  const cached = window.sessionStorage.getItem(cacheKey);
+  if (cached) setCompanyName(cached);
+  try {
+    const response = await fetch('/api/client/laravel-profile', { cache: 'no-store' });
+    if (response.status === 401) { window.sessionStorage.removeItem(cacheKey); setCompanyName(''); return; }
+    if (!response.ok) return;
+    const body = await response.json().catch(() => ({}));
+    const value = typeof body?.data?.company_name === 'string' ? body.data.company_name.trim() : '';
+    if (value) window.sessionStorage.setItem(cacheKey, value);
+    else window.sessionStorage.removeItem(cacheKey);
+    setCompanyName(value);
+  } catch {
+    // Laravel unreachable: keep the cached or fallback name.
+  }
+}
+
 export default function ClientShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const shellRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState('Client');
+  const [companyName, setCompanyName] = useState('');
   const [email, setEmail] = useState('');
   const [userId, setUserId] = useState('');
   const [accessState, setAccessState] = useState<'checking' | 'allowed' | 'denied'>(() => {
@@ -72,6 +93,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       }
       window.sessionStorage.setItem('aipt-client-access-ok', '1');
       setAccessState('allowed');
+      void loadCompanyName(data.user.id, setCompanyName);
     });
   }, [router]);
 
@@ -150,7 +172,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         <Link className="client-home-brand" href="/client-dashboard" aria-label="AIP&T home">
           <img className="client-home-brand-logo" src={clientLogoSrc(language)} alt="AIP&T" />
         </Link>
-        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong>{name}</strong></h1>
+        <h1 className="client-home-welcome" dir={language === 'ar' ? 'rtl' : 'ltr'}><span>{shellText.welcome}</span><strong>{companyName || name}</strong></h1>
         <div className="client-home-account">
           <ClientDashboardLanguageSelector />
           <Link href="/client-dashboard/customer-service" className="client-home-service-btn" aria-label={shellText.customerService}>

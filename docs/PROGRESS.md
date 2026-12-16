@@ -1359,3 +1359,10 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 - Via local app `POST /api/auth/login`: correct Laravel password but no AIPTConnect account → 403 `not_linked`, Laravel token revoked within 2 s; wrong password → 401; username instead of email → 400.
 - Laravel helpers: valid login → 64-char token, 120 min; `/me` returns own profile (no password field); after logout `/me` → null (revoked); 5 wrong passwords then throttled (429), correct password also refused while throttled.
 - Still blocked: Supabase (`davupzevvsngppcrynoj`) has NO account for `client@example.com` (no invitation in last 24 h), so successful dashboard login, device limit, expiry and data isolation are untested. Inactive-client test needs an inactive portal client's password.
+
+## L4a — Company name in client Welcome (2026-12-16, branch: task/l4a-user-account-integration from task/laravel-client-login)
+**Validated:** the spec's Laravel login is already built (see section above). Task file rewritten: `ipt-connect-pack/docs/tasks/L4a-user-account-integration.md`.
+**Decisions (user):** Welcome uses the Laravel `portal_clients.company_name`; branch from `task/laravel-client-login`.
+**Done:** `frontend/src/components/ClientShell.tsx` — Welcome header shows `company_name` from the existing server route `/api/client/laravel-profile` (client role + Laravel email must equal session email). Cached in sessionStorage per user id for instant display on refresh; never blocks; 401 clears the cache; Laravel down keeps cached/fallback. Fallback = existing name (full_name / email prefix / "Client"). Account menu name unchanged. No API, Laravel or database change.
+**Tests:** `tsc --noEmit` 0 errors. Lint unavailable (no ESLint 9 config). End-to-end (valid login → company name shown) still blocked: no Supabase client account for a local portal client email (same blocker as above).
+**Open:** Welcome fallback choice (Q1, kept existing); username login (G2); "Laravel unavailable" message (G3); Email OTP / Passkey not on `/login` (test 9); test account; rotate `LARAVEL_API_PRIVATE_KEY`.
