@@ -65,7 +65,7 @@ export async function GET() {
       procedures: used(data.flatMap(r => (r.procedure ? [r.procedure] : []))),
     }, { headers });
   } catch (cause) {
-    const { error, status } = laravelErrorResponse(cause, 'client requirements route');
-    return NextResponse.json({ error }, { status, headers });
+    const { error, status, code } = laravelErrorResponse(cause, 'client requirements route');
+    return NextResponse.json({ error, code }, { status, headers });
   }
 }

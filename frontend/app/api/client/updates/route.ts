@@ -40,7 +40,7 @@ export async function GET() {
     }));
     return NextResponse.json({ data, available: true }, { headers });
   } catch (cause) {
-    const { error, status } = laravelErrorResponse(cause, 'client updates route');
-    return NextResponse.json({ error }, { status, headers });
+    const { error, status, code } = laravelErrorResponse(cause, 'client updates route');
+    return NextResponse.json({ error, code }, { status, headers });
   }
 }

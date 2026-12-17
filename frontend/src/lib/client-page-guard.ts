@@ -1,11 +1,12 @@
 // Server-only: reads the caller's profile and client permission set with the cookie session.
 import { requireRole } from './guards';
+import { requireLaravelClientSession } from './auth/laravel-client-session';
 import { defaultClientPermissions, type ClientPermissions, type PermissionPage } from './client-permissions';
 import { createServerClient } from './supabase/server';
 
 /**
- * Allows an administrator, or a client whose permission set (shared permission map) has `view` on `page`.
- * Throws an Error with status 401/403 and a friendly message otherwise.
+ * Allows an administrator, or a client with a valid Laravel session (same email) whose permission set
+ * (shared permission map) has `view` on `page`. Throws an Error with status 401/403 and a friendly message otherwise.
  */
 export async function requireClientPageView(page: PermissionPage) {
   const { user, profile } = await requireRole(['administrator', 'client']);
@@ -14,6 +15,7 @@ export async function requireClientPageView(page: PermissionPage) {
   const [{ data: own }, permissionSet] = await Promise.all([
     supabase.from('profiles').select('client_id').eq('id', user.id).maybeSingle(),
     supabase.from('client_permission_sets').select('permissions').eq('user_id', user.id).maybeSingle(),
+    requireLaravelClientSession(user),
   ]);
   if (!own?.client_id) throw Object.assign(Error('An approved, active client account is required.'), { status: 403 });
   if (permissionSet.error) throw Object.assign(Error('Client permissions could not be verified.'), { status: 403 });

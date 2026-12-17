@@ -4,7 +4,7 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLoginSuccess, recordLoginFailure } from '../../../../src/lib/metrics';
 import { laravelClientLogin, laravelClientLogout } from '../../../../src/lib/laravel-api';
-import { bridgeLaravelClient, NOT_LINKED } from '../../../../src/lib/auth/laravel-bridge';
+import { bridgeLaravelClient, findProfileByEmail, NOT_LINKED } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
 
 const ROUTE = '/api/auth/login';
@@ -63,8 +63,8 @@ export async function POST(req: NextRequest) {
   }
 
   // 1. Laravel client portal credentials (Laravel is the source of truth for client passwords).
-  //    Email: 'invalid' or 'unavailable' falls through to the Supabase login below (administrators,
-  //    Supabase-password users). Username: Laravel only, since Supabase has no usernames.
+  //    Only administrators / sub-administrators (by email) fall through to the Supabase login below.
+  //    Username: Laravel only, since Supabase has no usernames.
   const laravel = await laravelClientLogin(login, password);
   if (laravel.kind === 'throttled') {
     recordLoginFailure();
@@ -128,7 +128,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(INVALID_LOGIN, { status: 401 });
   }
 
-  // 2. Existing Supabase login (administrators, sub-administrators, clients with a Supabase password).
+  // All clients are Laravel portal clients (user decision 2026-12-17): a client account is never signed in with a
+  // Supabase password, so Laravel's answer stands. An unknown email while Laravel is down may be a portal client too.
+  let accountRole: string | null;
+  try {
+    accountRole = (await findProfileByEmail(login))?.profile.role ?? null;
+  } catch (cause) {
+    recordError(ROUTE);
+    log.error('profile_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
+    return NextResponse.json({ error: 'Unable to reach the login service. Please try again.' }, { status: 503 });
+  }
+  if (accountRole === 'client' || (laravelDown && accountRole === null)) {
+    recordLoginFailure();
+    if (laravelDown) {
+      recordError(ROUTE);
+      log.warn('laravel_login_unavailable', { durationMs: Date.now() - start });
+      return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
+    }
+    log.warn('laravel_login_failed', { durationMs: Date.now() - start });
+    return NextResponse.json(INVALID_LOGIN, { status: 401 });
+  }
+
+  // 2. Existing Supabase login (administrators and sub-administrators).
   let upstream: Response | null = null;
   try {
     upstream = await fetch(`${supabaseUrl}/functions/v1/login`, {
@@ -152,15 +173,6 @@ export async function POST(req: NextRequest) {
   const responseText = await upstream.text().catch(() => '{}');
   const durationMs = Date.now() - start;
   recordLatency(durationMs);
-
-  // Laravel could not check a client portal password and Supabase did not accept it either: say the portal is
-  // unavailable instead of "wrong password" (it may be a correct Laravel password).
-  if (laravelDown && upstream.status === 401) {
-    recordLoginFailure();
-    recordError(ROUTE);
-    log.warn('laravel_unavailable_supabase_rejected', { durationMs });
-    return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
-  }
 
   if (upstream.status >= 400) {
     recordLoginFailure();

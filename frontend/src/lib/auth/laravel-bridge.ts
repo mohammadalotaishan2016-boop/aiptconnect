@@ -37,6 +37,22 @@ function deny(code: string, error: string, status = 403): BridgeResult {
   return { kind: 'denied', response: NextResponse.json({ code, error }, { status }) };
 }
 
+/** The Supabase auth user id and profile for an email (service role), or null when there is none. Throws on errors. */
+export async function findProfileByEmail(email: string) {
+  const admin = createAdminClient();
+  const lookup = await admin.rpc('find_auth_user_id_by_email', { p_email: email });
+  if (lookup.error) throw lookup.error;
+  const userId = typeof lookup.data === 'string' ? lookup.data : null;
+  if (!userId) return null;
+  const { data: profile, error } = await admin
+    .from('profiles')
+    .select('id,role,status,max_devices,client_id')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return profile ? { userId, profile } : null;
+}
+
 /**
  * Laravel has already accepted this client's email + password. Opens a normal Supabase session for the
  * EXISTING active client profile with the same email (no account is created, no password is used),
@@ -45,18 +61,9 @@ function deny(code: string, error: string, status = 403): BridgeResult {
 export async function bridgeLaravelClient(input: BridgeInput): Promise<BridgeResult> {
   const admin = createAdminClient();
 
-  const lookup = await admin.rpc('find_auth_user_id_by_email', { p_email: input.email });
-  if (lookup.error) throw lookup.error;
-  const userId = typeof lookup.data === 'string' ? lookup.data : null;
-  if (!userId) return deny('not_linked', NOT_LINKED);
-
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('id,role,status,max_devices,client_id')
-    .eq('id', userId)
-    .maybeSingle();
-  if (profileError) throw profileError;
-  if (!profile) return deny('not_linked', NOT_LINKED);
+  const found = await findProfileByEmail(input.email);
+  if (!found) return deny('not_linked', NOT_LINKED);
+  const { userId, profile } = found;
   if (profile.role !== 'client') return { kind: 'fallback' };
 
   if (profile.status !== 'active') {

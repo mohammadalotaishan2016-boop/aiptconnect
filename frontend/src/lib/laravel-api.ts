@@ -232,11 +232,13 @@ export async function laravelClientLogout(token: string): Promise<void> {
   }
 }
 
-/** Maps any thrown error to a safe JSON status + message (auth 401/403, Laravel errors, else 500). */
-export function laravelErrorResponse(cause: unknown, logLabel: string): { error: string; status: number } {
+/** Maps any thrown error to a safe JSON status + message (auth 401/403 with their `code`, Laravel errors, else 500). */
+export function laravelErrorResponse(cause: unknown, logLabel: string): { error: string; status: number; code?: string } {
   if (cause instanceof LaravelApiError) return { error: cause.message, status: cause.status };
-  const status = (cause as { status?: number })?.status;
-  if (status === 401 || status === 403) return { error: (cause as Error).message, status };
+  const { status, code } = (cause ?? {}) as { status?: number; code?: unknown };
+  if (status === 401 || status === 403) {
+    return { error: (cause as Error).message, status, ...(typeof code === 'string' ? { code } : {}) };
+  }
   // Never return raw internal error text (e.g. key parsing details) to the browser.
   console.error(`${logLabel} error:`, cause instanceof Error ? cause.message : cause);
   return { error: 'Unable to load external data. Please try again.', status: 500 };

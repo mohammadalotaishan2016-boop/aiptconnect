@@ -129,11 +129,12 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Laravel client login: once the Laravel token cookie has expired, the session is ended (not silently kept).
+  // All clients are Laravel portal clients: a client page needs the cookies that only /api/auth/login sets after
+  // Laravel accepted the password. Missing (Supabase-only sign-in) or expired token -> the session is ended.
+  // The token itself is verified with Laravel by the client APIs (requireLaravelClientSession); Edge runtime here.
   if (
     isClientRoute &&
-    request.cookies.get(LARAVEL_SESSION_COOKIE)?.value &&
-    !request.cookies.get(LARAVEL_TOKEN_COOKIE)?.value
+    (!request.cookies.get(LARAVEL_SESSION_COOKIE)?.value || !request.cookies.get(LARAVEL_TOKEN_COOKIE)?.value)
   ) {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     const loginUrl = request.nextUrl.clone();
