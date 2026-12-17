@@ -232,6 +232,64 @@ export async function laravelClientLogout(token: string): Promise<void> {
   }
 }
 
+/** Result of a Laravel client form endpoint (register, forgot password, reset password). */
+export type LaravelClientFormResult =
+  | { kind: 'ok'; message: string }
+  | { kind: 'invalid'; message: string; errors: Record<string, string[]> }
+  | { kind: 'throttled'; retryAfter: number; message: string }
+  | { kind: 'unavailable' };
+
+/**
+ * Signed POST to a public Laravel client endpoint (no client token). Laravel's own validation decides (422 with
+ * field errors). Never logs the body (it holds passwords and reset codes).
+ */
+async function laravelClientForm(suffix: string, payload: Record<string, unknown>): Promise<LaravelClientFormResult> {
+  try {
+    const config = laravelConfig();
+    const url = clientEndpoint(config, suffix);
+    if (!url) return { kind: 'unavailable' };
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload });
+    const message = laravelMessage(body, '');
+    if (status === 200 || status === 201) return { kind: 'ok', message };
+    if (status === 422) {
+      const raw = body && typeof body === 'object' && 'errors' in body ? (body.errors as Record<string, unknown> | null) : null;
+      const errors: Record<string, string[]> = {};
+      for (const [field, value] of Object.entries(raw ?? {})) {
+        const list = (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === 'string');
+        if (list.length) errors[field] = list;
+      }
+      return { kind: 'invalid', message: message || 'The given data was invalid.', errors };
+    }
+    if (status === 429) {
+      const meta = body && typeof body === 'object' && 'meta' in body ? (body.meta as { retry_after?: unknown } | null) : null;
+      return { kind: 'throttled', retryAfter: Number(meta?.retry_after) || 60, message: message || 'Too many requests. Please try again later.' };
+    }
+    console.error(`laravel-api: client ${suffix} not decided by Laravel (${status}):`, message.slice(0, 200));
+    return { kind: 'unavailable' };
+  } catch (cause) {
+    if (!(cause instanceof LaravelApiError)) console.error(`laravel-api: client ${suffix} error:`, cause instanceof Error ? cause.message : cause);
+    return { kind: 'unavailable' };
+  }
+}
+
+/** POST /client/register: creates an INACTIVE portal client (AIPT staff approve it in Laravel). */
+export function laravelClientRegister(input: {
+  username: string; email: string; password: string; password_confirmation: string; contact_person: string;
+  company_name: string; phone: string; country: string; address: string;
+}) {
+  return laravelClientForm('/client/register', input);
+}
+
+/** POST /client/password/forgot: Laravel emails a reset link + code; same answer whether or not the account exists. */
+export function laravelClientForgotPassword(email: string) {
+  return laravelClientForm('/client/password/forgot', { email });
+}
+
+/** POST /client/password/reset with the emailed code; ends the client's Laravel sessions on success. */
+export function laravelClientResetPassword(input: { email: string; token: string; password: string; password_confirmation: string }) {
+  return laravelClientForm('/client/password/reset', input);
+}
+
 /** Maps any thrown error to a safe JSON status + message (auth 401/403 with their `code`, Laravel errors, else 500). */
 export function laravelErrorResponse(cause: unknown, logLabel: string): { error: string; status: number; code?: string } {
   if (cause instanceof LaravelApiError) return { error: cause.message, status: cause.status };

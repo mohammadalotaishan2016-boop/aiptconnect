@@ -6,11 +6,10 @@ import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLo
 import { laravelClientLogin, laravelClientLogout } from '../../../../src/lib/laravel-api';
 import { bridgeLaravelClient, findProfileByEmail, NOT_LINKED } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
+import { PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
 
 const ROUTE = '/api/auth/login';
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Laravel portal usernames are `alpha_dash` (ExternalDataController::createClient). */
-const validUsername = /^[A-Za-z0-9_-]{1,255}$/;
 
 const LARAVEL_UNAVAILABLE = {
   code: 'laravel_unavailable',
@@ -57,7 +56,7 @@ export async function POST(req: NextRequest) {
   const isEmail = trimmedLogin.includes('@');
   const login = isEmail ? trimmedLogin.toLowerCase() : trimmedLogin;
   const password = typeof parsed.password === 'string' ? parsed.password : '';
-  const validLogin = isEmail ? validEmail.test(login) && login.length <= 320 : validUsername.test(login);
+  const validLogin = isEmail ? validEmail.test(login) && login.length <= 320 : PORTAL_USERNAME.test(login);
   if (!validLogin || password.length < 1 || password.length > 1024) {
     return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email or username and password.' }, { status: 400 });
   }

@@ -25,18 +25,34 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setError('Supabase is not configured.'); return; }
-
+    const normalized = email.trim().toLowerCase();
     pending.current = true;
     setBusy(true);
     try {
+      // Client portal accounts reset their Laravel password (code by email); staff keep the Supabase Email OTP.
+      const response = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalized }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error || 'Unable to send a verification code right now. Please try again.');
+        return;
+      }
+      window.sessionStorage.setItem('aipt-password-reset-email', normalized);
+      if (body.next === 'code') {
+        router.push('/reset-password');
+        return;
+      }
+
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) { setError('Supabase is not configured.'); return; }
       const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
+        email: normalized,
         options: { shouldCreateUser: false },
       });
       if (otpError) throw otpError;
-      window.sessionStorage.setItem('aipt-password-reset-email', email.trim().toLowerCase());
       router.push('/forgot-password/verify-otp');
     } catch {
       setError('Unable to send a verification code right now. Please try again.');
@@ -52,7 +68,7 @@ export default function ForgotPasswordPage() {
         <form className="login-form simple-auth" onSubmit={submit}>
           <header>
             <h1>Forgot Password</h1>
-            <p>Enter your email and we will send a six-digit verification code.</p>
+            <p>Enter your email and we will send you a verification code.</p>
           </header>
 
           <label htmlFor="fp-email">Email Address <em>*</em></label>

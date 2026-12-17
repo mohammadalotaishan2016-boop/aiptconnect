@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { COUNTRIES, countryFlag } from '../../src/lib/countries';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
+import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../src/lib/auth/portal-username';
+
+const REGISTERED_MESSAGE =
+  'Registration Successful — Your account has been created and is currently awaiting administrator approval. Please allow up to 24 hours for review.';
 
 // ── Validation ──────────────────────────────────────────────────────────────
 const schema = z.object({
@@ -171,6 +175,7 @@ export default function RegisterPage() {
 
   // Form fields
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [company, setCompany] = useState('');
   const [email, setEmail] = useState('');
   const [dialCode, setDialCode] = useState('+966');
@@ -335,9 +340,50 @@ export default function RegisterPage() {
       return;
     }
 
+    // Laravel portal username (new clients only; Laravel checks that it is unique)
+    if (kind === 'new_company' && !PORTAL_USERNAME.test(username.trim())) {
+      setFieldErrors((prev) => ({ ...prev, username: username.trim() ? PORTAL_USERNAME_HINT : 'Choose a username.' }));
+      return;
+    }
+
     // Password strength
     if (!checks.every(Boolean)) {
       setFormError('Please meet all password strength rules.');
+      return;
+    }
+
+    // New clients register in Laravel (the client portal's source of truth); staff approve them there.
+    if (kind === 'new_company') {
+      const countryObj = COUNTRIES.find((c) => c.iso2 === countryIso2);
+      try {
+        setBusy(true);
+        const response = await fetch('/api/auth/client-register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: username.trim(),
+            email: email.trim().toLowerCase(),
+            password,
+            fullName: name.trim(),
+            companyName: company.trim(),
+            phone: e164Phone,
+            country: countryObj?.name ?? countryIso2,
+            address: address.trim(),
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (response.ok && body.ok) {
+          sessionStorage.setItem('aipt-auth-message', REGISTERED_MESSAGE);
+          router.replace('/login');
+          return;
+        }
+        if (body.fields && typeof body.fields === 'object') setFieldErrors(body.fields as Record<string, string>);
+        setFormError(body.error || 'Unable to create your account.');
+      } catch {
+        setFormError('Unable to create your account. Please check your connection and try again.');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -368,10 +414,7 @@ export default function RegisterPage() {
       if (!data.user) throw Error('Registration could not be completed.');
       accountCreated = true;
       if (data.session) await supabase.auth.signOut();
-      sessionStorage.setItem(
-        'aipt-auth-message',
-        'Registration Successful — Your account has been created and is currently awaiting administrator approval. Please allow up to 24 hours for review.'
-      );
+      sessionStorage.setItem('aipt-auth-message', REGISTERED_MESSAGE);
       router.replace('/login');
     } catch (cause) {
       if (accountCreated) {
@@ -409,6 +452,12 @@ export default function RegisterPage() {
           <Field label="Full Name" error={fieldErrors.fullName}>
             <input placeholder="Enter your full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
           </Field>
+
+          {kind === 'new_company' && (
+            <Field label="Username" error={fieldErrors.username}>
+              <input placeholder="Choose a username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={255} required />
+            </Field>
+          )}
 
           <Field label="Company Name" error={fieldErrors.companyName}>
             <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} required />

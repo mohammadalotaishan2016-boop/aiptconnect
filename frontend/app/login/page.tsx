@@ -6,17 +6,16 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { getRoleDestination } from '../../src/lib/auth/role-routing';
+import { PORTAL_USERNAME } from '../../src/lib/auth/portal-username';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Same rule as /api/auth/login: Laravel portal usernames are alpha_dash. */
-const validUsername = /^[A-Za-z0-9_-]{1,255}$/;
 
 /** Email (lowercased) or username (as typed), trimmed. */
 function normalizeLogin(value: string): { login: string; isEmail: boolean; valid: boolean } {
   const trimmed = value.trim();
   const isEmail = trimmed.includes('@');
   const login = isEmail ? trimmed.toLowerCase() : trimmed;
-  return { login, isEmail, valid: isEmail ? validEmail.test(login) : validUsername.test(login) };
+  return { login, isEmail, valid: isEmail ? validEmail.test(login) : PORTAL_USERNAME.test(login) };
 }
 
 type Modal =
