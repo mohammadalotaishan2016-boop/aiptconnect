@@ -151,7 +151,8 @@ const CLIENT_INACTIVE_PREFIX = 'This account is not active';
 const CLIENT_SESSION_MISSING_PREFIX = 'Client session is missing or expired';
 
 export type LaravelClientLoginResult =
-  | { kind: 'ok'; token: string; expiresAt: Date }
+  /** `email` is the portal client's email from Laravel (lowercased), so a username login maps to one account. */
+  | { kind: 'ok'; token: string; expiresAt: Date; email: string }
   | { kind: 'invalid' }
   | { kind: 'inactive' }
   | { kind: 'throttled'; retryAfter: number }
@@ -162,24 +163,30 @@ function clientEndpoint(config: LaravelConfig, suffix: string): URL | null {
   return path ? new URL(`${config.baseUrl.origin}${path}`) : null;
 }
 
-/** Checks a client's email + password with Laravel. 'unavailable' means Laravel could not decide (not configured, down, refused us). */
-export async function laravelClientLogin(email: string, password: string): Promise<LaravelClientLoginResult> {
+/**
+ * Checks a client's login (email OR username; Laravel decides which) + password with Laravel.
+ * 'unavailable' means Laravel could not decide (not configured, down, refused us).
+ */
+export async function laravelClientLogin(login: string, password: string): Promise<LaravelClientLoginResult> {
   try {
     const config = laravelConfig();
     const url = clientEndpoint(config, '/client/login');
     if (!url) return { kind: 'unavailable' };
-    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: { login: email, password } });
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: { login, password } });
     const message = laravelMessage(body, '');
 
     if (status === 200) {
       const data = body && typeof body === 'object' && 'data' in body ? (body.data as Record<string, unknown> | null) : null;
       const token = typeof data?.token === 'string' ? data.token : '';
       const expiresAt = new Date(typeof data?.expires_at === 'string' ? data.expires_at : '');
-      if (!token || Number.isNaN(expiresAt.getTime())) {
+      const profile = data?.profile && typeof data.profile === 'object' ? (data.profile as { email?: unknown }) : null;
+      const email = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
+      if (!token || Number.isNaN(expiresAt.getTime()) || !email) {
         console.error('laravel-api: client login returned an unexpected response shape.');
+        if (token) await laravelClientLogout(token);
         return { kind: 'unavailable' };
       }
-      return { kind: 'ok', token, expiresAt };
+      return { kind: 'ok', token, expiresAt, email };
     }
     if (status === 401 && message === CLIENT_INVALID_MESSAGE) return { kind: 'invalid' };
     if (status === 403 && message.startsWith(CLIENT_INACTIVE_PREFIX)) return { kind: 'inactive' };

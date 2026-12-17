@@ -8,6 +8,16 @@ import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { getRoleDestination } from '../../src/lib/auth/role-routing';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Same rule as /api/auth/login: Laravel portal usernames are alpha_dash. */
+const validUsername = /^[A-Za-z0-9_-]{1,255}$/;
+
+/** Email (lowercased) or username (as typed), trimmed. */
+function normalizeLogin(value: string): { login: string; isEmail: boolean; valid: boolean } {
+  const trimmed = value.trim();
+  const isEmail = trimmed.includes('@');
+  const login = isEmail ? trimmed.toLowerCase() : trimmed;
+  return { login, isEmail, valid: isEmail ? validEmail.test(login) : validUsername.test(login) };
+}
 
 type Modal =
   | { type: 'locked'; email: string }
@@ -41,7 +51,7 @@ export default function LoginPage() {
     }
   }, []);
 
-  const emailError = submitted && !validEmail.test(email.trim().toLowerCase());
+  const emailError = submitted && !normalizeLogin(email).valid;
   const passwordError = submitted && password.length === 0;
 
   async function requestUnblock(lockedEmail: string) {
@@ -81,8 +91,8 @@ export default function LoginPage() {
     setSubmitted(true);
     setServerError('');
 
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!validEmail.test(normalizedEmail) || password.length === 0) return;
+    const { login: normalizedLogin, isEmail, valid } = normalizeLogin(email);
+    if (!valid || password.length === 0) return;
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -99,7 +109,7 @@ export default function LoginPage() {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizedEmail, password, device_fingerprint: deviceFingerprint }),
+        body: JSON.stringify({ login: normalizedLogin, password, device_fingerprint: deviceFingerprint }),
       });
       const body = await response.json().catch(() => ({}));
 
@@ -117,8 +127,13 @@ export default function LoginPage() {
       if (response.ok && body.ok) {
         // Laravel client login: the server already opened the session (httpOnly cookies).
         if (body.session !== 'set') {
+          // Only the Supabase-password path gets here, and it is email-only.
+          if (!isEmail) {
+            setServerError('Sign-in failed. Please try again.');
+            return;
+          }
           const { error: signInError } = await supabase.auth.signInWithPassword({
-            email: normalizedEmail,
+            email: normalizedLogin,
             password,
           });
           if (signInError) {
@@ -140,7 +155,10 @@ export default function LoginPage() {
       const code: string = body.code ?? '';
 
       if (response.status === 423 || code === 'account_locked') {
-        setModal({ type: 'locked', email: normalizedEmail });
+        // The unblock request needs the account email; a username login shows the lock message only.
+        setModal(isEmail
+          ? { type: 'locked', email: normalizedLogin }
+          : { type: 'status', message: body.error || 'This account is locked. Please contact an administrator.' });
         return;
       }
 
@@ -194,7 +212,7 @@ export default function LoginPage() {
           </header>
 
           <label htmlFor="email">
-            Email Address <em>*</em>
+            Email or username <em>*</em>
           </label>
           <div className={`field ${emailError ? 'invalid' : ''}`}>
             <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6.5 8.5-6.5" /></svg></span>
@@ -202,17 +220,19 @@ export default function LoginPage() {
               id="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="Enter your email"
-              type="email"
-              autoComplete="email"
+              placeholder="Enter your email or username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
             />
           </div>
           {emailError && (
             <p className="validation">
               <b>!</b>
               <span>
-                <strong>The email address you entered is wrong!</strong>
-                <small>Please enter a valid email address (e.g., name@domain.com).</small>
+                <strong>The email or username you entered is not valid!</strong>
+                <small>Enter your email (e.g., name@domain.com) or your username.</small>
               </span>
             </p>
           )}
@@ -340,8 +360,8 @@ export default function LoginPage() {
             <h2 id="invalid-title">Invalid credentials</h2>
             <p>
               {modal.remaining === null
-                ? 'The email address or password is incorrect.'
-                : `The email address or password is incorrect. You have ${modal.remaining} attempt${modal.remaining === 1 ? '' : 's'} remaining before your account is locked.`}
+                ? 'The email, username or password is incorrect.'
+                : `The email, username or password is incorrect. You have ${modal.remaining} attempt${modal.remaining === 1 ? '' : 's'} remaining before your account is locked.`}
             </p>
             <button type="button" onClick={closeModal}>
               Try again

@@ -4,11 +4,19 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLoginSuccess, recordLoginFailure } from '../../../../src/lib/metrics';
 import { laravelClientLogin, laravelClientLogout } from '../../../../src/lib/laravel-api';
-import { bridgeLaravelClient } from '../../../../src/lib/auth/laravel-bridge';
+import { bridgeLaravelClient, NOT_LINKED } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
 
 const ROUTE = '/api/auth/login';
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Laravel portal usernames are `alpha_dash` (ExternalDataController::createClient). */
+const validUsername = /^[A-Za-z0-9_-]{1,255}$/;
+
+const LARAVEL_UNAVAILABLE = {
+  code: 'laravel_unavailable',
+  error: 'Client portal sign-in is temporarily unavailable. Please try again later.',
+};
+const INVALID_LOGIN = { code: 'invalid_credentials', error: 'The email, username or password is incorrect.' };
 
 export async function POST(req: NextRequest) {
   const start = Date.now();
@@ -37,21 +45,27 @@ export async function POST(req: NextRequest) {
 
   const body = await req.text().catch(() => '');
 
-  let parsed: { email?: unknown; password?: unknown; device_fingerprint?: unknown } = {};
+  let parsed: { login?: unknown; email?: unknown; password?: unknown; device_fingerprint?: unknown } = {};
   try {
     parsed = JSON.parse(body || '{}') ?? {};
   } catch {
     parsed = {};
   }
-  const email = typeof parsed.email === 'string' ? parsed.email.trim().toLowerCase() : '';
+  // `login` (email or username) from the login page; `email` still accepted from older callers.
+  const rawLogin = typeof parsed.login === 'string' ? parsed.login : typeof parsed.email === 'string' ? parsed.email : '';
+  const trimmedLogin = rawLogin.trim();
+  const isEmail = trimmedLogin.includes('@');
+  const login = isEmail ? trimmedLogin.toLowerCase() : trimmedLogin;
   const password = typeof parsed.password === 'string' ? parsed.password : '';
-  if (!validEmail.test(email) || email.length > 320 || password.length < 1 || password.length > 1024) {
-    return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email address and password.' }, { status: 400 });
+  const validLogin = isEmail ? validEmail.test(login) && login.length <= 320 : validUsername.test(login);
+  if (!validLogin || password.length < 1 || password.length > 1024) {
+    return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email or username and password.' }, { status: 400 });
   }
 
   // 1. Laravel client portal credentials (Laravel is the source of truth for client passwords).
-  //    'invalid' or 'unavailable' falls through to the existing Supabase login below, unchanged.
-  const laravel = await laravelClientLogin(email, password);
+  //    Email: 'invalid' or 'unavailable' falls through to the Supabase login below (administrators,
+  //    Supabase-password users). Username: Laravel only, since Supabase has no usernames.
+  const laravel = await laravelClientLogin(login, password);
   if (laravel.kind === 'throttled') {
     recordLoginFailure();
     log.warn('laravel_login_throttled', { durationMs: Date.now() - start });
@@ -68,8 +82,9 @@ export async function POST(req: NextRequest) {
   if (laravel.kind === 'ok') {
     try {
       const fingerprint = typeof parsed.device_fingerprint === 'string' ? parsed.device_fingerprint.trim().slice(0, 500) : '';
+      // Always the email Laravel returns for the account, so a username login opens the same single profile.
       const bridged = await bridgeLaravelClient({
-        email,
+        email: laravel.email,
         fingerprint,
         ip: ip === 'unknown' ? null : ip,
         userAgent: req.headers.get('user-agent'),
@@ -96,6 +111,23 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const laravelDown = laravel.kind === 'unavailable';
+  if (!isEmail) {
+    recordLoginFailure();
+    if (laravel.kind === 'ok') {
+      // Laravel accepted the password but the email is not a client profile here (bridge 'fallback').
+      log.warn('laravel_login_denied', { status: 403, durationMs: Date.now() - start });
+      return NextResponse.json({ code: 'not_linked', error: NOT_LINKED }, { status: 403 });
+    }
+    if (laravelDown) {
+      recordError(ROUTE);
+      log.warn('laravel_login_unavailable', { durationMs: Date.now() - start });
+      return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
+    }
+    log.warn('laravel_login_failed', { durationMs: Date.now() - start });
+    return NextResponse.json(INVALID_LOGIN, { status: 401 });
+  }
+
   // 2. Existing Supabase login (administrators, sub-administrators, clients with a Supabase password).
   let upstream: Response | null = null;
   try {
@@ -106,7 +138,7 @@ export async function POST(req: NextRequest) {
         apikey: publicKey,
         'x-forwarded-for': ip,
       },
-      body,
+      body: JSON.stringify({ email: login, password, device_fingerprint: parsed.device_fingerprint }),
     });
   } catch {
     recordError(ROUTE);
@@ -120,6 +152,15 @@ export async function POST(req: NextRequest) {
   const responseText = await upstream.text().catch(() => '{}');
   const durationMs = Date.now() - start;
   recordLatency(durationMs);
+
+  // Laravel could not check a client portal password and Supabase did not accept it either: say the portal is
+  // unavailable instead of "wrong password" (it may be a correct Laravel password).
+  if (laravelDown && upstream.status === 401) {
+    recordLoginFailure();
+    recordError(ROUTE);
+    log.warn('laravel_unavailable_supabase_rejected', { durationMs });
+    return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
+  }
 
   if (upstream.status >= 400) {
     recordLoginFailure();

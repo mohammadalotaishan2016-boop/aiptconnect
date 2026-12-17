@@ -23,7 +23,7 @@ type BridgeInput = {
 /** 'fallback' = not a client profile: let the normal Supabase login decide (administrators, sub-administrators). */
 export type BridgeResult = { kind: 'session'; response: NextResponse } | { kind: 'denied'; response: NextResponse } | { kind: 'fallback' };
 
-const NOT_LINKED = 'Your account is not set up in AIPT Connect yet. Please contact the administrator.';
+export const NOT_LINKED = 'Your account is not set up in AIPT Connect yet. Please contact the administrator.';
 
 /** Same codes and messages as the login Edge Function, so the login page shows the same modals. */
 const STATUS_DENIALS: Record<string, { code: string; error: string; status: number }> = {
