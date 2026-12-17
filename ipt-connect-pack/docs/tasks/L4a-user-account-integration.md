@@ -1,6 +1,9 @@
 # L4a: Laravel Client Portal login + company name in the client Welcome
 
 Status: spec validated against the repo (2026-12-16). Not approved. No code written for L4a.
+Update 2026-12-17: the Welcome company name was implemented on 2026-12-16 after approval (commits `d1a3485`,
+`be1bcdc`, `1809962`; see PROGRESS). The Laravel client auth audit (register / login / forgot / reset) is in
+section 11. It is documentation only, and no Laravel fixes are approved yet.
 Proposed branch: `task/l4a-user-account-integration`
 Prior history: this file was empty before this update. Related work and decisions are in
 `d:\aiptconnect\docs\PROGRESS.md`, section "Laravel client login -> AIPTConnect (2026-12-16)".
@@ -33,11 +36,13 @@ name from their own Laravel `portal_clients` record (e.g. "Welcome, ABC CORPORAT
   (in the ClientPortal module, not `database/migrations`).
 - `portal_clients` credential fields: `email` (unique), `username` (unique), `password` (bcrypt via `Hash::make`),
   `company_name` (nullable string), `status` (boolean; true = active), soft deletes (`deleted_at`; model uses `SoftDeletes`).
-- Authentication endpoints ALREADY exist (routes `D:\AIPT\routes\api.php` lines 34-39, all behind signed `api.integration`):
+- Authentication endpoints ALREADY exist (routes `D:\AIPT\routes\api.php` lines 34-41 as of 2026-12-17, all behind
+  `throttle:60,1` + signed `api.integration`; full reference in section 11.2):
   - `POST /api/external/client/login` `{ login: email|username, password }` -> `Hash::check`, 5 tries/60 s throttle,
     inactive check after correct password, returns 64-char token (cache, 120-min TTL, bound to the integration) + profile.
   - `GET /api/external/client/me` (header `X-CLIENT-TOKEN`) -> profile incl. `company_name` + full portal payload.
   - `POST /api/external/client/logout`, `PUT /client/me`, `PUT /client/password`, `POST /client/register`.
+  - Added since 2026-12-16 (uncommitted in `D:\AIPT`): `POST /client/password/forgot`, `POST /client/password/reset`.
 - Data endpoints (`/data`, `/sources`, `/clients`) are separate and do not authenticate clients.
 - Note: `company_name` is client-editable through `PUT /client/me` (it is the client's own record, never another client's).
 - No Laravel change is needed for this spec.
@@ -143,3 +148,212 @@ profile 401; logout clears cookies; `/client-dashboard` without session -> `/log
 6. Test data for G6: which local Laravel portal client should the administrator invite as the test client?
 7. Branch: base L4a on `task/laravel-client-login` (not merged to `main`)?
 8. Reminder from PROGRESS: `LARAVEL_API_PRIVATE_KEY` was exposed in a tool output on 2026-12-16 and should be rotated.
+9. New decisions from the 2026-12-17 audit: see section 11.5.
+
+## 11. Laravel client portal auth audit (2026-12-17, read-only)
+Scope: `D:\AIPT\tests\Feature\ExternalClientPortalAuthTest.php`, `D:\AIPT\app\Http\Controllers\ExternalDataController.php`,
+`D:\AIPT\routes\api.php`, `D:\AIPT\app\Http\Middleware\AuthenticateApiIntegration.php`,
+`D:\AIPT\Modules\ClientPortal\Support\PortalPasswordReset.php`,
+`D:\AIPT\Modules\ClientPortal\Notifications\PortalClientResetPasswordNotification.php`,
+`D:\AIPT\Modules\ClientPortal\Http\Controllers\AuthController.php` (web reset), `D:\AIPT\config\auth.php`.
+No file was changed in either repo. Laravel state: the test, `PortalPasswordReset.php`, the reset notification and the
+controller/route changes are uncommitted in `D:\AIPT` (`.env.testing` is also modified locally).
+
+### 11.1 Test results
+Command: `php artisan test --filter=ExternalClientPortalAuthTest` (PHP 8.3). `phpunit.xml` forces
+`DB_DATABASE=aipt_testing`, `MAIL_MAILER=array`, `CACHE_DRIVER=array`, `QUEUE_CONNECTION=sync`. The test uses
+`DatabaseTransactions`, so every row is rolled back.
+
+| Test | Result |
+|---|---|
+| Register creates inactive account that cannot log in yet | PASS |
+| Register rejects duplicate and bad input | PASS |
+| Login returns token and rejects bad password | PASS |
+| Forgot and reset password flow | PASS |
+| Forgot password gives the same answer for unknown and inactive addresses | PASS |
+| Change password keeps current session and ends others | PASS |
+| Web portal reset link sends email and resets password | PASS |
+
+Result: 7 passed, 40 assertions.
+The same run also reported 5 failures in `Modules\TradeMarks\Tests\Unit\IdentityMaskerTest`. PHPUnit 10 requires
+static data providers, and 5 of that test's providers are not static. These failures are NOT L4a or authentication
+failures. They are not fixed here.
+
+### 11.2 Endpoint reference (from the code, not from docs)
+All routes: prefix `/api/external`, middleware `throttle:60,1` (60 requests/min, then 429) and `api.integration`.
+
+Signed request (`AuthenticateApiIntegration`), checked in this order:
+- `X-API-KEY` must match an active `api_integrations` row. Otherwise 401 "API key is required." / "Invalid API key.".
+- `X-TIMESTAMP` is Unix seconds within +/-120 s of server time (the code comment says 5 minutes, the code allows
+  120 s). Otherwise 401 "Valid timestamp is required." / "Request expired.".
+- `X-NONCE` is required (401 "Nonce is required."). It is single-use per integration for 5 minutes (401 "Request
+  replay detected.").
+- `X-SIGNATURE` is a base64 RSA-SHA256 signature over `METHOD\n/path\nX-TIMESTAMP\nX-NONCE\nsha256hex(raw body)`,
+  verified with the integration's public key. Otherwise 401 "Signature is required." / "Invalid signature.".
+- Optional IP allowlist on the integration. Otherwise 403 "IP address is not allowed.".
+Response body: `{ success, status, message, data, errors, meta? }`. A 429 has `meta.retry_after` and a `Retry-After` header.
+
+Client session token: 64 random chars, returned once by login and sent back as the `X-CLIENT-TOKEN` header. Laravel
+stores it in the cache under `sha256(token)` with `portal_client_id`, `integration_id`, a password fingerprint
+(HMAC-SHA256 of the password hash with `app.key`) and `expires_at` (120 min). The token is valid only when all of
+these hold: same integration, client still `status = true` and not soft-deleted, and password unchanged. Otherwise
+the token is deleted and the endpoint returns 401 "Client session is missing or expired. Log in again.".
+
+| Endpoint | Input | Behaviour / responses |
+|---|---|---|
+| `POST /client/register` | `username` (required, alpha_dash, unique), `email` (required, unique), `password` (min 8) + `password_confirmation`, `contact_person` (required); optional `company_name`, `phone`, `address`, `country`, `city`, `language` | Creates the account with `status=false`, `email_verified=false`, `language` default `en`. `status`, `client_fee`, gpoa and access fields in the request are ignored. Logs activity and notifies staff approvers (a notification failure is only logged). 201 with `data.approval_status = "pending"` + profile. 422 on validation errors. |
+| `POST /client/login` | `login` (email or username; email if it is a valid email), `password` | Wrong login/password: 401 "Invalid login or password.". 5 failures in 60 s per integration + lowercased login: 429 "Too many login attempts. Try again later.". Correct password but inactive: 403 "This account is not active yet. It is waiting for AIPT staff approval." (shown only after a correct password). Success: 200 with `data.token`, `data.expires_at` (ISO, +120 min), `profile` (incl. `company_name`), `trademarks`, `patents`, `litigation_cases`, `accounting_statements`, `updates`. Sets `last_login_at` / `last_login_ip`. |
+| `GET /client/me` | header `X-CLIENT-TOKEN` | 200 with the same payload as login (without the token). 401 on an invalid session (see above). |
+| `PUT /client/me` | header `X-CLIENT-TOKEN`; any of `company_name`, `contact_person`, `phone`, `address`, `applicant_name`, `applicant_address`, `representative_name`, `representative_title`, `country`, `city`, `language` | Partial update. Required fields may be left out but not sent empty. No editable field sent: 422 "Send at least one of: ...". 200 with the updated profile. `company_name` is client-editable. |
+| `PUT /client/password` | header `X-CLIENT-TOKEN`; `current_password`, `new_password` (min 8, different) + `new_password_confirmation` | Wrong current password: 422 `errors.current_password`. 200: this session stays, every other session of the client ends. |
+| `POST /client/password/forgot` | `email` | 1 request per 60 s per integration + email, for any address: 429. Always 200 "If an active account uses this email, a password reset link and code have been sent to it." with `data.expires_in_minutes = 1440`. Only active clients get an email: a 64-char token, stored hashed in `password_resets`, sent as a link + code (en/ar/zh). |
+| `POST /client/password/reset` | `email`, `token` (the code), `password` (min 8) + `password_confirmation` | Bad code/email: 422 `errors.token` "The reset code or email is not valid.". Older than 24 h: 422 "The reset code has expired. Request a new one." (row deleted). 5 failures in 60 s per integration + email: 429. 200: password changed, code used once (row deleted), remember token rotated, all API sessions end, email-keyed login lockout cleared. |
+| `POST /client/logout` | header `X-CLIENT-TOKEN` | 200 removes the token. 401 if the session is already invalid. |
+
+The web portal (`/client/reset-password`, `/client/reset-password/{token}`) uses the same `PortalPasswordReset`
+helper, so one code works on both the web page and the API.
+
+AIPTConnect uses only `login`, `me` and `logout` (`frontend/src/lib/laravel-api.ts`). Its message checks (lines
+148-151) match the controller text exactly, so a Laravel reset or password change ends the AIPTConnect
+Laravel-login session on the next `/me` (commit `1809962`). AIPTConnect does not call register, forgot or reset
+(out of scope, section 3). Its forgot-password stays Supabase OTP.
+
+### 11.3 Security Findings and Outstanding Issues
+None of these is fixed. Each fix needs approval first (Laravel changes are outside this repo).
+
+**A. Password reset isolation (highest)**
+- Portal clients (`PortalPasswordReset`) and staff (`config/auth.php` broker `users`) share the `password_resets`
+  table, keyed by email only.
+- If a staff user and a portal client have the same email, two things can happen. A reset request for one account
+  replaces the other's pending code. A staff code is also accepted by the portal reset (both stored with
+  `Hash::make`), and stays valid for 24 h there instead of the staff limit of 60 min.
+- Risk is low (both codes go to the same mailbox), but the accounts are not isolated.
+- Proposed: separate portal-client reset storage (e.g. its own table). That is a new Laravel migration, so it needs approval.
+
+**B. Account deactivation**
+- `PortalPasswordReset::reset` does not check `status`. Codes are issued only to active clients, but a client
+  deactivated after receiving a code can still reset the password. They still cannot log in, because login and
+  `resolvePortalClient` check `status`.
+- Proposed: return `RESET_INVALID` when the client is not active.
+
+**C. Supabase authentication fallback**
+- A Laravel password reset does not change the client's Supabase password. `/api/auth/login` falls through to the
+  existing Supabase login when Laravel answers `invalid`. So an old password that equals the client's Supabase
+  password (set when the invite was accepted) still signs in to AIPTConnect after a Laravel reset.
+- This follows from Option A's fallback design. Keep the current behaviour until the user decides (section 11.5).
+
+**D. Forgot-password timing**
+- The response text is identical, but for an active address the request also hashes the code, writes
+  `password_resets` and sends the mail inline (`QUEUE_CONNECTION=sync`). The slower response can reveal which emails
+  have active accounts.
+- Proposed mitigation: send the reset mail asynchronously (queued notification with a real queue worker).
+
+**E. Login lockout after reset**
+- Reset clears only the login throttle key `api-client-login|<integration>|<email>`. A client locked out after
+  trying their username stays locked until the 60 s window ends.
+- Required correction: also clear the username-keyed throttle key for that client.
+
+**F. Testing environment**
+- `D:\AIPT\.env.testing` has `DB_DATABASE=aipter5_v2_apiterp` (the development database) and `MAIL_MAILER=smtp`.
+  Only the `<env>` values in `phpunit.xml` keep tests on `aipt_testing` with array mail.
+- `test_register_creates_inactive_account_that_cannot_log_in_yet` does not fake notifications. Without
+  `phpunit.xml` (e.g. other runners or a changed config), tests could write to the dev database and send real
+  staff emails.
+- Proposed: point `.env.testing` at an isolated test database with `MAIL_MAILER=array`, and call
+  `Notification::fake()` in the register test.
+
+**Other items found (lower priority)**
+- G. Session tokens and nonces live in the cache. `.env` has `CACHE_DRIVER=file`, which works on a single server
+  only, and `cache:clear` logs every API client out. Check the production cache driver before scaling.
+- H. `PUT /client/password` does not rate-limit wrong `current_password` attempts (a valid token is needed first).
+- I. Register `unique` rules count soft-deleted rows, so a deleted account's email or username cannot register
+  again. Confirm this is intended.
+- J. The reset "code" is the 64-char link token. It works, but is not practical to type.
+- K. Middleware comment says "within 5 minutes", but the code allows 120 s (comment only, behaviour is consistent).
+
+### 11.4 Outstanding test coverage (all added 2026-12-17, Laravel commit `ce022f98e`; see 11.6)
+- [x] Username-based login.
+- [x] Login rate limiting (5 failures, then 429 with `retry_after`).
+- [x] Integration-specific token validation (token from integration A refused by integration B).
+- [x] Invalid signature (401 "Invalid signature.").
+- [x] Missing signature / headers (401).
+- [x] Logout token revocation (`/me` returns 401 after logout).
+- [x] Expired password reset code (older than 24 h: 422 expired, row deleted).
+- [x] Soft-deleted client authentication (login refused).
+- [x] Client profile updates (`PUT /client/me`, partial update, empty required field refused, empty body 422).
+- [x] Company name updates (`company_name` change visible in `/me`, i.e. in the AIPTConnect Welcome).
+- [x] Deactivated account password reset behaviour (finding B).
+- [x] Password reset isolation between staff and portal clients (finding A).
+- [x] (also) Reset clears the login lockout for email and username (finding E).
+
+### 11.5 Pending decisions (user)
+1. A: approve separate portal-client reset storage (new Laravel migration)?
+2. B, D, E: approve these Laravel fixes (status check on reset, queued reset mail, clear the username lockout)?
+3. C: keep the Supabase fallback after a Laravel reset, or stop the fallback for emails that Laravel knows?
+4. F: approve changing `D:\AIPT\.env.testing` to an isolated test database and array mail, plus `Notification::fake()` in the register test?
+5. I: should a soft-deleted portal client's email or username be reusable for a new registration?
+6. Approve adding the 11.4 tests to `ExternalClientPortalAuthTest.php`?
+7. Commit the Laravel work currently uncommitted in `D:\AIPT` (which branch)?
+
+Answers (user, 2026-12-17; plan approved):
+1. A: yes, new table `portal_client_password_resets` (an exception to the "no new tables" rule, for this one Laravel table only).
+2. B, D, E: yes. D uses `dispatch(...)->afterResponse()` (Laravel 12; `defer()` is not available here
+   because `InvokeDeferredCallbacks` is not registered).
+3. C: keep the Supabase fallback as is (risk stays recorded in 11.3 C).
+4. F: yes, `.env.testing` set locally to `aipt_testing` + `array` mail, not committed. `Notification::fake()` added.
+5. I: keep blocking reuse. The DB unique indexes on `portal_clients.email` / `username` count soft-deleted rows,
+   so reuse would need an index migration.
+6. Yes, all 11.4 tests added.
+7. The WIP was committed first on `task/portal-clients-source` (`991187d7f`). The fixes are on `task/l4a-laravel-auth-fixes` (`ce022f98e`).
+
+### 11.6 Implementation (2026-12-17, `D:\AIPT`, local only, not pushed)
+Commits:
+- `991187d7f` (`task/portal-clients-source`): the existing WIP, committed as-is (21 files), leaving out `.env.testing` and
+  `composer.lock`. The `client_type` to `client_fee` migration rename was checked: it was never pushed, it is
+  non-destructive and guarded, and the new name is already in the local `migrations` table.
+- `ce022f98e` (`task/l4a-laravel-auth-fixes`, from `991187d7f`):
+  - `Modules/ClientPortal/Database/Migrations/2026_12_17_000001_create_portal_client_password_resets_table.php`
+    (new, idempotent; `email` indexed, `token`, `created_at`).
+  - `Modules/ClientPortal/Support/PortalPasswordReset.php`: `TABLE` constant used everywhere; `reset()` refuses
+    inactive accounts (`RESET_INVALID`); `sendLink()` does its work after the response. Run-once guard: in tests and
+    long-running workers the app re-runs after-response callbacks on every terminate, and the sync queue re-creates
+    the closure, so a static pending-id map makes sure the email is prepared once.
+  - `app/Http/Controllers/ExternalDataController.php`: `clientLoginThrottleKey()` used by login and reset; reset
+    clears the email and username lockouts. No endpoint, field, code or message changed.
+  - `Modules/ClientPortal/Tests/Feature/ClientPortalAuthTest.php`: uses the new table.
+  - `tests/Feature/ExternalClientPortalAuthTest.php`: 11 new tests, `Notification::fake()` in the register test,
+    helpers `makeIntegration()`, `requestResetCode()`.
+  - `docs/external-api/README.md`: reset notes (active-only, lockout cleared, separate table, after-response email).
+Migration run with `--path` (only this file) on local `aipt_testing` and the local dev DB `aipter5_v2_apiterp`
+(127.0.0.1). No production migration. Old portal codes in `password_resets` are not moved (portal and staff rows
+can't be told apart); clients request a new code.
+
+Test results:
+- `php artisan test tests/Feature/ExternalClientPortalAuthTest.php`: **18 passed, 121 assertions** (7 old + 11 new).
+- `php artisan test Modules/ClientPortal/Tests/Feature/ClientPortalAuthTest.php`: 20 passed, 1 failed. The failure
+  is the same before and after the change: `client logout keeps a staff session in the same browser` fails because
+  `aipt_testing` has no `users.must_change_password` column (an unrelated pending migration in the test DB).
+- AIPTConnect: `npx tsc --noEmit` 0 errors; `laravel-api-test.cjs` 26/26; `client-permissions-regression.cjs` PASS.
+- Live localhost:3000 (local Laravel): anonymous `/api/client/laravel-profile` 401; anonymous `/client-dashboard` 307
+  to `/login`; unknown email login 401 `invalid_credentials`; username login 400 (unchanged, G2).
+- Live signed calls to local Laravel 127.0.0.1:8000: login 401 "Invalid login or password.", `/me` 401 "Client
+  session is missing or expired. Log in again." (these still match `laravel-api.ts` lines 148-151), forgot 200 with
+  the same message, reset with a bad code 422.
+- Not run live: forgot then reset for a real portal client. Local `.env` sends mail over SMTP, so it would send a
+  real email. This flow is covered by the feature tests through the full HTTP kernel.
+
+Still open after this step:
+- `composer.lock` is uncommitted in `D:\AIPT` (a `composer update`: Laravel 12.74 to 12.77 and others, no
+  `composer.json` change). The user decides whether to commit it.
+- The SMTP `MAIL_PASSWORD` is in the git history of the committed `.env.testing`: rotate it. Untracking
+  `.env.testing` needs separate approval.
+- `PortalClientSeeder` (in the WIP commit) creates `client@example.com` with a fixed password and has no environment
+  check. It runs from `ClientPortalDatabaseSeeder`, so it must not be run in production.
+- The forgot-password timing fix fully applies on PHP-FPM. On Apache mod_php the connection may stay open while the
+  email work runs, so check the production server type.
+- `aipt_testing` is behind on unrelated migrations (`users.must_change_password`).
+- Unchanged: H, G, J, K (11.3); Q1, Q3-Q6; invite `client@example.com` for end-to-end tests 1-4 and 7; rotate
+  `LARAVEL_API_PRIVATE_KEY`.
+- Production: the new migration must be run there before or with the deploy of `ce022f98e`. Without the table,
+  forgot still answers 200 but sends no email (the error is only logged), and reset returns 500. This needs separate
+  approval.
