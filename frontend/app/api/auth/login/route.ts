@@ -181,6 +181,10 @@ export async function POST(req: NextRequest) {
     log.info('login_success', { durationMs });
   }
 
+  // F2: every wrong login gets the same answer (same text, no attempts count) whatever the account type,
+  // so client, staff and unknown emails cannot be told apart. The lock (423) is unchanged.
+  if (upstream.status === 401) return NextResponse.json(INVALID_LOGIN, { status: 401 });
+
   const response = new NextResponse(responseText, {
     status: upstream.status,
     headers: { 'Content-Type': 'application/json' },

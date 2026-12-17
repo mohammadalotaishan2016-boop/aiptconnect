@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -29,7 +28,8 @@ export default function ForgotPasswordPage() {
     pending.current = true;
     setBusy(true);
     try {
-      // Client portal accounts reset their Laravel password (code by email); staff keep the Supabase Email OTP.
+      // The server sends the right code for the account (staff: Supabase Email OTP, clients: Laravel reset code)
+      // and answers the same for every email; the next step is always /reset-password.
       const response = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -41,19 +41,7 @@ export default function ForgotPasswordPage() {
         return;
       }
       window.sessionStorage.setItem('aipt-password-reset-email', normalized);
-      if (body.next === 'code') {
-        router.push('/reset-password');
-        return;
-      }
-
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) { setError('Supabase is not configured.'); return; }
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: normalized,
-        options: { shouldCreateUser: false },
-      });
-      if (otpError) throw otpError;
-      router.push('/forgot-password/verify-otp');
+      router.push('/reset-password');
     } catch {
       setError('Unable to send a verification code right now. Please try again.');
     } finally {

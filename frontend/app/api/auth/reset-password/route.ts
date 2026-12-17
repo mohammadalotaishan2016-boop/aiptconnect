@@ -2,19 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/lib/rate-limit';
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { laravelClientResetPassword } from '../../../../src/lib/laravel-api';
+import { findProfileByEmail } from '../../../../src/lib/auth/laravel-bridge';
+import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/auth/password-rules';
+import {
+  RECOVERY_MIN_MS, RESET_CODE_INVALID, RESET_DONE, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, resetStaffPassword,
+} from '../../../../src/lib/auth/password-recovery';
 
 const ROUTE = '/api/auth/reset-password';
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/auth/reset-password { email, token, password, password_confirmation }
- * Sets a new Laravel portal-client password with the code from Laravel's reset email (POST /client/password/reset).
- * Laravel decides invalid / expired codes and password rules; its messages are shown as they are.
+ * One reset step for every account type (F1). Administrators / sub-administrators: the six-digit Supabase Email OTP
+ * is verified here and the Supabase password set (and a locked account unlocked). Everyone else: Laravel
+ * POST /client/password/reset with the emailed code. Wrong codes get the same message on both paths.
  */
 export async function POST(req: NextRequest) {
+  const start = Date.now();
   const log = createLogger({ requestId: getRequestId(req), route: ROUTE });
-  const { limited, retryAfter } = strictLimiter.check(`reset:${getClientIp(req)}`);
-  if (limited) return rateLimitResponse(retryAfter);
+  const ipLimit = strictLimiter.check(`reset:${getClientIp(req)}`);
+  if (ipLimit.limited) return rateLimitResponse(ipLimit.retryAfter);
   if (Number(req.headers.get('content-length') ?? 0) > 4096) {
     return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
   }
@@ -27,31 +34,58 @@ export async function POST(req: NextRequest) {
   const confirmation = text(body.password_confirmation);
   const fields: Record<string, string> = {};
   if (!validEmail.test(email) || email.length > 255) fields.email = 'Enter a valid email address.';
-  if (!token || token.length > 255) fields.token = 'Enter the reset code from the email.';
-  if (password.length < 8 || password.length > 255) fields.password = 'Password must be at least 8 characters.';
+  if (!token || token.length > 255) fields.token = 'Enter the verification code from the email.';
+  if (!isStrongPassword(password)) fields.password = PASSWORD_RULES_MESSAGE;
   else if (password !== confirmation) fields.password_confirmation = 'The passwords do not match.';
   if (Object.keys(fields).length) {
     return NextResponse.json({ code: 'validation_error', error: Object.values(fields)[0], fields }, { status: 422 });
+  }
+  const emailLimit = strictLimiter.check(`reset-email:${email}`);
+  if (emailLimit.limited) return rateLimitResponse(emailLimit.retryAfter);
+
+  const reply = async (status: number, payload: Record<string, unknown>) => {
+    await atLeast(start, RECOVERY_MIN_MS);
+    return NextResponse.json(payload, { status });
+  };
+
+  let role: string | null;
+  try {
+    role = (await findProfileByEmail(email))?.profile.role ?? null;
+  } catch (cause) {
+    log.error('reset_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown' });
+    return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
+  }
+
+  if (role && STAFF_ROLES.has(role)) {
+    const result = await resetStaffPassword(email, token, password).catch(() => 'error' as const);
+    if (result === 'ok') return reply(200, { ok: true, message: RESET_DONE });
+    if (result === 'invalid') return reply(422, { code: 'validation_error', error: RESET_CODE_INVALID, fields: { token: RESET_CODE_INVALID } });
+    if (result === 'weak_password') {
+      const error = 'Choose a different password with letters, numbers and symbols.';
+      return reply(422, { code: 'validation_error', error, fields: { password: error } });
+    }
+    if (result === 'unlock_failed') {
+      return reply(500, { error: 'Password changed, but the account could not be unlocked. Contact an administrator.' });
+    }
+    log.error('staff_reset_failed');
+    return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
   }
 
   const result = await laravelClientResetPassword({ email, token, password, password_confirmation: confirmation });
   if (result.kind === 'ok') {
     log.info('client_reset_success');
-    return NextResponse.json({ ok: true, message: result.message || 'Password reset successfully. Log in with the new password.' });
+    return reply(200, { ok: true, message: RESET_DONE });
   }
   if (result.kind === 'invalid') {
     const laravelFields: Record<string, string> = {};
     for (const [field, messages] of Object.entries(result.errors)) laravelFields[field] = messages[0];
-    log.warn('client_reset_invalid', { fields: Object.keys(laravelFields) });
-    const error = laravelFields.token ?? laravelFields.password ?? laravelFields.email ?? result.message;
-    return NextResponse.json({ code: 'validation_error', error, fields: laravelFields }, { status: 422 });
+    const error = laravelFields.token ?? laravelFields.password ?? laravelFields.email ?? RESET_CODE_INVALID;
+    return reply(422, { code: 'validation_error', error, fields: laravelFields });
   }
   if (result.kind === 'throttled') {
-    return NextResponse.json({ error: result.message }, { status: 429, headers: { 'Retry-After': String(result.retryAfter) } });
+    // Same answer as the per-email limit above, whatever the account type.
+    return rateLimitResponse(result.retryAfter);
   }
   log.error('client_reset_unavailable');
-  return NextResponse.json(
-    { code: 'laravel_unavailable', error: 'Password reset is temporarily unavailable. Please try again later.' },
-    { status: 503 },
-  );
+  return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
 }

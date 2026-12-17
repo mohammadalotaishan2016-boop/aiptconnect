@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { PASSWORD_RULES, PASSWORD_RULES_MESSAGE, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Client portal password reset with the code from Laravel's reset email (POST /api/auth/reset-password). */
+/** Password reset for every account type with the code from the email (POST /api/auth/reset-password). */
 export default function ResetPasswordPage() {
   const router = useRouter();
   const pending = useRef(false);
@@ -34,8 +35,8 @@ export default function ResetPasswordPage() {
 
     const normalized = email.trim().toLowerCase();
     if (!validEmail.test(normalized)) { setError('Enter a valid email address.'); return; }
-    if (!code.trim()) { setError('Enter the reset code from the email.'); return; }
-    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
+    if (!code.trim()) { setError('Enter the verification code from the email.'); return; }
+    if (!passwordRuleChecks(password).every(Boolean)) { setError(PASSWORD_RULES_MESSAGE); return; }
     if (password !== confirmation) { setError('The passwords do not match.'); return; }
 
     pending.current = true;
@@ -68,7 +69,7 @@ export default function ResetPasswordPage() {
         <form className="login-form simple-auth" onSubmit={submit} noValidate>
           <header>
             <h1>Reset Password</h1>
-            <p>If an account uses this email, we sent it a reset code. Enter the code and choose a new password.</p>
+            <p>If an account uses this email, we sent it a verification code. Enter the code and choose a new password.</p>
           </header>
 
           <label htmlFor="rp-email">Email Address <em>*</em></label>
@@ -77,16 +78,21 @@ export default function ResetPasswordPage() {
             <input id="rp-email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email" type="email" autoComplete="email" />
           </div>
 
-          <label htmlFor="rp-code">Reset Code <em>*</em></label>
+          <label htmlFor="rp-code">Verification Code <em>*</em></label>
           <div className="field">
-            <input id="rp-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste the code from the email" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} />
+            <input id="rp-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Enter or paste the code from the email" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} />
           </div>
 
           <label htmlFor="rp-password">New Password <em>*</em></label>
           <div className="field">
-            <input id="rp-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" type={shown ? 'text' : 'password'} autoComplete="new-password" />
+            <input id="rp-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Create a new password" type={shown ? 'text' : 'password'} autoComplete="new-password" />
             <button type="button" className="eye" onClick={() => setShown((value) => !value)}>{shown ? 'Hide' : 'Show'}</button>
           </div>
+          <ul className="password-rules">
+            {PASSWORD_RULES.map((rule, index) => (
+              <li key={rule} className={passwordRuleChecks(password)[index] ? 'pass' : ''}>{rule}</li>
+            ))}
+          </ul>
 
           <label htmlFor="rp-confirm">Confirm New Password <em>*</em></label>
           <div className="field">

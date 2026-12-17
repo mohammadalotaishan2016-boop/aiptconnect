@@ -1,0 +1,70 @@
+// Server-only. Forgot-password for every account type goes through /api/auth/forgot-password and
+// /api/auth/reset-password, so an email's account type cannot be told from the answers (F1).
+// Administrators / sub-administrators keep the existing Supabase Email OTP; it is sent and verified here.
+import { createClient } from '@supabase/supabase-js';
+import { getPublicSupabaseConfig } from '../supabase/public-config';
+
+export const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
+
+/** Same text as Laravel's invalid-code answer, so staff and client failures look identical. */
+export const RESET_CODE_INVALID = 'The reset code or email is not valid.';
+export const RESET_CODE_SENT = 'If an account uses this email, we have sent it a verification code.';
+export const RESET_DONE = 'Password reset successfully. Log in with the new password.';
+export const RESET_UNAVAILABLE = 'Password reset is temporarily unavailable. Please try again later.';
+
+/** Every forgot/reset answer takes at least this long, so the staff (Supabase) and client (Laravel) paths match. */
+export const RECOVERY_MIN_MS = 1500;
+
+export async function atLeast(start: number, ms: number): Promise<void> {
+  const wait = start + ms - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
+function publicClient() {
+  const { url, key } = getPublicSupabaseConfig();
+  if (!url || !key) throw new Error('Supabase is not configured.');
+  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  return { url, key, client };
+}
+
+/** Sends the existing six-digit Email OTP (never creates a user). Failures are logged by status/code only. */
+export async function sendStaffRecoveryOtp(email: string): Promise<void> {
+  const { client } = publicClient();
+  const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  if (error) console.error('password-recovery: staff OTP not sent', error.status ?? '', error.code ?? '');
+}
+
+export type StaffResetResult = 'ok' | 'invalid' | 'weak_password' | 'unlock_failed' | 'error';
+
+/**
+ * Same steps as /forgot-password/verify-otp + /change-password, on the server: verify the OTP, set the new
+ * Supabase password, unlock a locked account (Edge Function reset-password), then end the recovery session.
+ */
+export async function resetStaffPassword(email: string, code: string, password: string): Promise<StaffResetResult> {
+  if (!/^\d{6}$/.test(code)) return 'invalid';
+  const { url, key, client } = publicClient();
+  const verified = await client.auth.verifyOtp({ email, token: code, type: 'email' });
+  const session = verified.data.session;
+  if (verified.error || !session) return 'invalid';
+  try {
+    const updated = await client.auth.updateUser({ password });
+    if (updated.error) {
+      if (updated.error.code === 'weak_password' || updated.error.code === 'same_password') return 'weak_password';
+      console.error('password-recovery: staff password not updated', updated.error.status ?? '', updated.error.code ?? '');
+      return 'error';
+    }
+    const unlock = await fetch(`${url}/functions/v1/reset-password`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${session.access_token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null);
+    if (!unlock?.ok) {
+      console.error('password-recovery: unlock step failed', unlock?.status ?? 'unreachable');
+      return 'unlock_failed';
+    }
+    return 'ok';
+  } finally {
+    await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }
+}
