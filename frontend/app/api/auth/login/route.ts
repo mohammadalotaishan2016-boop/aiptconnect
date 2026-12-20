@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.text().catch(() => '');
 
-  let parsed: { login?: unknown; email?: unknown; password?: unknown; device_fingerprint?: unknown } = {};
+  let parsed: { login?: unknown; email?: unknown; password?: unknown; device_fingerprint?: unknown; portal?: unknown } = {};
   try {
     parsed = JSON.parse(body || '{}') ?? {};
   } catch {
@@ -80,6 +80,15 @@ export async function POST(req: NextRequest) {
     recordError(ROUTE);
     log.error('profile_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
     return NextResponse.json({ error: 'Unable to reach the login service. Please try again.' }, { status: 503 });
+  }
+
+  // Administrator login page (/login-admin): Supabase staff accounts only. Any other login (client email, client
+  // or unknown username) is refused here, before any password check and without calling Laravel. Same answer as a
+  // wrong password, so this page cannot be used to find out which emails or usernames are client accounts.
+  if (parsed.portal === 'admin' && resolved.authority !== 'supabase') {
+    recordLoginFailure();
+    log.warn('admin_portal_not_staff', { durationMs: Date.now() - start });
+    return NextResponse.json(INVALID_LOGIN, { status: 401 });
   }
 
   if (resolved.authority === 'laravel') return laravelLogin({ req, login, password, ip, parsed, start, log });
