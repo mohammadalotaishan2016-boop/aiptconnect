@@ -4,9 +4,10 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLoginSuccess, recordLoginFailure } from '../../../../src/lib/metrics';
 import { laravelClientLogin, laravelClientLogout } from '../../../../src/lib/laravel-api';
-import { bridgeLaravelClient, findProfileByEmail, NOT_LINKED } from '../../../../src/lib/auth/laravel-bridge';
+import { bridgeLaravelClient, NOT_LINKED, resolveLoginAuthority } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
 import { PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
+import { isCrossSiteRequest } from '../../../../src/lib/same-origin';
 
 const ROUTE = '/api/auth/login';
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -21,6 +22,12 @@ export async function POST(req: NextRequest) {
   const start = Date.now();
   const ip = getClientIp(req);
   const log = createLogger({ requestId: getRequestId(req), route: ROUTE });
+
+  // Login CSRF: another site must not be able to sign this browser in to an account of its choosing.
+  if (isCrossSiteRequest(req)) {
+    log.warn('cross_site_rejected');
+    return NextResponse.json({ error: 'This request is not allowed.' }, { status: 403 });
+  }
 
   const { limited, retryAfter } = strictLimiter.check(ip);
   if (limited) {
@@ -61,92 +68,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email or username and password.' }, { status: 400 });
   }
 
-  // 1. Laravel client portal credentials (Laravel is the source of truth for client passwords).
-  //    Only administrators / sub-administrators (by email) fall through to the Supabase login below.
-  //    Username: Laravel only, since Supabase has no usernames.
-  const laravel = await laravelClientLogin(login, password);
-  if (laravel.kind === 'throttled') {
-    recordLoginFailure();
-    log.warn('laravel_login_throttled', { durationMs: Date.now() - start });
-    return rateLimitResponse(laravel.retryAfter);
-  }
-  if (laravel.kind === 'inactive') {
-    recordLoginFailure();
-    log.warn('laravel_login_inactive', { durationMs: Date.now() - start });
-    return NextResponse.json(
-      { code: 'account_inactive', error: 'This account is not active yet. It is waiting for AIPT staff approval.' },
-      { status: 403 },
-    );
-  }
-  if (laravel.kind === 'ok') {
-    try {
-      const fingerprint = typeof parsed.device_fingerprint === 'string' ? parsed.device_fingerprint.trim().slice(0, 500) : '';
-      // Always the email Laravel returns for the account, so a username login opens the same single profile.
-      const bridged = await bridgeLaravelClient({
-        email: laravel.email,
-        fingerprint,
-        ip: ip === 'unknown' ? null : ip,
-        userAgent: req.headers.get('user-agent'),
-        laravelToken: laravel.token,
-        laravelExpiresAt: laravel.expiresAt,
-      });
-      if (bridged.kind !== 'session') await laravelClientLogout(laravel.token);
-      if (bridged.kind === 'session') {
-        recordLoginSuccess();
-        recordLatency(Date.now() - start);
-        log.info('laravel_login_success', { durationMs: Date.now() - start });
-        return bridged.response;
-      }
-      if (bridged.kind === 'denied') {
-        recordLoginFailure();
-        log.warn('laravel_login_denied', { status: bridged.response.status, durationMs: Date.now() - start });
-        return bridged.response;
-      }
-    } catch (cause) {
-      await laravelClientLogout(laravel.token);
-      recordError(ROUTE);
-      log.error('laravel_bridge_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
-      return NextResponse.json({ error: 'Unable to complete sign-in. Please try again.' }, { status: 500 });
-    }
-  }
-
-  const laravelDown = laravel.kind === 'unavailable';
-  if (!isEmail) {
-    recordLoginFailure();
-    if (laravel.kind === 'ok') {
-      // Laravel accepted the password but the email is not a client profile here (bridge 'fallback').
-      log.warn('laravel_login_denied', { status: 403, durationMs: Date.now() - start });
-      return NextResponse.json({ code: 'not_linked', error: NOT_LINKED }, { status: 403 });
-    }
-    if (laravelDown) {
-      recordError(ROUTE);
-      log.warn('laravel_login_unavailable', { durationMs: Date.now() - start });
-      return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
-    }
-    log.warn('laravel_login_failed', { durationMs: Date.now() - start });
-    return NextResponse.json(INVALID_LOGIN, { status: 401 });
-  }
-
-  // All clients are Laravel portal clients (user decision 2026-12-17): a client account is never signed in with a
-  // Supabase password, so Laravel's answer stands. An unknown email while Laravel is down may be a portal client too.
-  let accountRole: string | null;
+  // 1. Decide on the server, BEFORE any password is checked, which ONE system owns this login (trusted profile
+  //    role, never the browser). Administrators / sub-administrators -> Supabase; usernames and every other email
+  //    (clients) -> Laravel, the source of truth for client passwords. A "no" from that system is final: there is
+  //    no fallback to the other one, and staff passwords never reach Laravel.
+  let authority: 'supabase' | 'laravel';
   try {
-    accountRole = (await findProfileByEmail(login))?.profile.role ?? null;
+    authority = await resolveLoginAuthority(login, isEmail);
   } catch (cause) {
     recordError(ROUTE);
     log.error('profile_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
     return NextResponse.json({ error: 'Unable to reach the login service. Please try again.' }, { status: 503 });
   }
-  if (accountRole === 'client' || (laravelDown && accountRole === null)) {
-    recordLoginFailure();
-    if (laravelDown) {
-      recordError(ROUTE);
-      log.warn('laravel_login_unavailable', { durationMs: Date.now() - start });
-      return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
-    }
-    log.warn('laravel_login_failed', { durationMs: Date.now() - start });
-    return NextResponse.json(INVALID_LOGIN, { status: 401 });
-  }
+
+  if (authority === 'laravel') return laravelLogin({ req, login, password, ip, parsed, start, log });
 
   // 2. Existing Supabase login (administrators and sub-administrators).
   let upstream: Response | null = null;
@@ -195,4 +130,70 @@ export async function POST(req: NextRequest) {
     response.cookies.delete(LARAVEL_SESSION_COOKIE);
   }
   return response;
+}
+
+/** Laravel client portal login (usernames and client emails). Laravel's answer is final. */
+async function laravelLogin({ req, login, password, ip, parsed, start, log }: {
+  req: NextRequest; login: string; password: string; ip: string;
+  parsed: { device_fingerprint?: unknown }; start: number; log: ReturnType<typeof createLogger>;
+}): Promise<NextResponse> {
+  const laravel = await laravelClientLogin(login, password);
+  if (laravel.kind === 'throttled') {
+    recordLoginFailure();
+    log.warn('laravel_login_throttled', { durationMs: Date.now() - start });
+    return rateLimitResponse(laravel.retryAfter);
+  }
+  if (laravel.kind === 'inactive') {
+    recordLoginFailure();
+    log.warn('laravel_login_inactive', { durationMs: Date.now() - start });
+    return NextResponse.json(
+      { code: 'account_inactive', error: 'This account is not active yet. It is waiting for AIPT staff approval.' },
+      { status: 403 },
+    );
+  }
+  if (laravel.kind === 'unavailable') {
+    recordLoginFailure();
+    recordError(ROUTE);
+    log.warn('laravel_login_unavailable', { durationMs: Date.now() - start });
+    return NextResponse.json(LARAVEL_UNAVAILABLE, { status: 503 });
+  }
+  if (laravel.kind === 'invalid') {
+    recordLoginFailure();
+    log.warn('laravel_login_failed', { durationMs: Date.now() - start });
+    return NextResponse.json(INVALID_LOGIN, { status: 401 });
+  }
+
+  try {
+    const fingerprint = typeof parsed.device_fingerprint === 'string' ? parsed.device_fingerprint.trim().slice(0, 500) : '';
+    // Always the email Laravel returns for the account, so a username login opens the same single profile.
+    const bridged = await bridgeLaravelClient({
+      email: laravel.email,
+      fingerprint,
+      ip: ip === 'unknown' ? null : ip,
+      userAgent: req.headers.get('user-agent'),
+      laravelToken: laravel.token,
+      laravelExpiresAt: laravel.expiresAt,
+    });
+    if (bridged.kind !== 'session') await laravelClientLogout(laravel.token);
+    if (bridged.kind === 'session') {
+      recordLoginSuccess();
+      recordLatency(Date.now() - start);
+      log.info('laravel_login_success', { durationMs: Date.now() - start });
+      return bridged.response;
+    }
+    recordLoginFailure();
+    if (bridged.kind === 'denied') {
+      log.warn('laravel_login_denied', { status: bridged.response.status, durationMs: Date.now() - start });
+      return bridged.response;
+    }
+    // 'fallback': Laravel accepted the password, but its email belongs to a staff (Supabase) profile here.
+    // Same identifier in both systems: refused, never signed in as staff through a client password.
+    log.warn('laravel_login_denied', { status: 403, durationMs: Date.now() - start });
+    return NextResponse.json({ code: 'not_linked', error: NOT_LINKED }, { status: 403 });
+  } catch (cause) {
+    await laravelClientLogout(laravel.token);
+    recordError(ROUTE);
+    log.error('laravel_bridge_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
+    return NextResponse.json({ error: 'Unable to complete sign-in. Please try again.' }, { status: 500 });
+  }
 }

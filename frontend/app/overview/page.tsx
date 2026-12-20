@@ -2,6 +2,7 @@
 import TablePagination from '../../src/components/TablePagination';
 import ActionIcon from '../../src/components/ActionIcon';
 import SystemStatusCard from '../../src/components/SystemStatusCard';
+import ExternalIntegrationCard from '../../src/components/ExternalIntegrationCard';
 
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -349,6 +350,8 @@ export default function Overview() {
         </tr>)}</tbody></table></div>
       <TablePagination page={page} pageSize={recentSize} total={recent?.total ?? 0} onPageChange={setPage} onPageSizeChange={setRecentSize} loading={loading} />
     </section>
+
+    <ExternalIntegrationCard />
   </main>;
 }
 

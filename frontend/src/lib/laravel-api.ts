@@ -202,8 +202,13 @@ export async function laravelClientLogin(login: string, password: string): Promi
   }
 }
 
-/** The logged-in client's own Laravel profile, or null when the token is missing, expired or revoked. */
-export async function laravelClientMe(token: string): Promise<Record<string, unknown> | null> {
+/**
+ * Everything Laravel lets the logged-in client see (GET client/me): `profile` plus that client's own `trademarks`,
+ * `patents`, `litigation_cases`, `accounting_statements` and `updates`. Laravel picks the client from the token alone
+ * (never from an id we send), so this is the only source for per-client records.
+ * Null when the token is missing, expired or revoked.
+ */
+export async function laravelClientMePayload(token: string): Promise<LaravelClientPayload | null> {
   const config = laravelConfig();
   const url = clientEndpoint(config, '/client/me');
   if (!url) throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support client login.', 503);
@@ -211,14 +216,21 @@ export async function laravelClientMe(token: string): Promise<Record<string, unk
   // Only Laravel's own "client token invalid" answer means revoked/expired. Any other 401 (refused API key,
   // signature, clock skew, nonce) is our integration's problem and must never end a client's session.
   if (status === 401 && laravelMessage(body, '').startsWith(CLIENT_SESSION_MISSING_PREFIX)) return null;
-  const profile = status === 200 && body && typeof body === 'object' && 'data' in body
-    ? (body.data as { profile?: unknown } | null)?.profile
+  const data = status === 200 && body && typeof body === 'object' && 'data' in body
+    ? (body.data as Record<string, unknown> | null)
     : null;
-  if (!profile || typeof profile !== 'object') {
+  if (!data || !data.profile || typeof data.profile !== 'object') {
     console.error(`laravel-api: client profile failed (${status}).`);
     throw new LaravelApiError('Your profile could not be loaded. Please try again later.', 502);
   }
-  return profile as Record<string, unknown>;
+  return data as LaravelClientPayload;
+}
+
+export type LaravelClientPayload = { profile: Record<string, unknown> } & Record<string, unknown>;
+
+/** The logged-in client's own Laravel profile, or null when the token is missing, expired or revoked. */
+export async function laravelClientMe(token: string): Promise<Record<string, unknown> | null> {
+  return (await laravelClientMePayload(token))?.profile ?? null;
 }
 
 /** Revokes the client's Laravel token. Best effort: never throws. */

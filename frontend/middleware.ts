@@ -110,16 +110,17 @@ export async function middleware(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(p + '/'),
   );
 
-  // Role guard: /admin/* is administrator only, /client-dashboard/* is client only.
+  // Role guard (every protected page): /admin/* is administrator only, /client-dashboard/* is client only,
+  // every other protected page is a staff page (administrator and sub_administrator).
   // Role and status come from the profiles table, never from user metadata.
-  if (isAdminRoute || isClientRoute) {
+  {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, status')
       .eq('id', user.id)
       .maybeSingle();
     const role = profile?.status === 'active' ? String(profile.role ?? '') : '';
-    const action = isAdminRoute ? 'use_admin_pages' : 'use_client_dashboard';
+    const action = isAdminRoute ? 'use_admin_pages' : isClientRoute ? 'use_client_dashboard' : 'use_staff_pages';
 
     if (!can(role, action)) {
       const target = request.nextUrl.clone();

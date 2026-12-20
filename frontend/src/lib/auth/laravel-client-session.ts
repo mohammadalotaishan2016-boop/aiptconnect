@@ -2,15 +2,18 @@
 import { createHash } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { BoundedTtlCache } from '../bounded-ttl-cache';
-import { laravelClientMe } from '../laravel-api';
+import { laravelClientMePayload, type LaravelClientPayload } from '../laravel-api';
 import { LARAVEL_SESSION_ENDED, LARAVEL_TOKEN_COOKIE } from './laravel-session';
 
 export const LARAVEL_SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
 
 /** A token Laravel accepted is trusted for this long before it is checked again (revocation delay at most this). */
 const CHECK_TTL_MS = 60_000;
-/** Keyed by a hash of the token (the token itself is never kept); value = the client's Laravel profile. */
-const checkedTokens = new BoundedTtlCache<string, Record<string, unknown>>(5000);
+/** Keyed by a hash of the token (the token itself is never kept); value = the client's Laravel client/me payload. */
+/** Weighted by record count so memory stays bounded even for clients with many records. */
+const checkedTokens = new BoundedTtlCache<string, LaravelClientPayload>(5000, 250_000);
+const payloadWeight = (payload: LaravelClientPayload) =>
+  1 + Object.values(payload).reduce<number>((sum, value) => sum + (Array.isArray(value) ? value.length : 0), 0);
 const tokenKey = (token: string) => createHash('sha256').update(token).digest('hex');
 
 function sessionEnded(): Error {
@@ -19,24 +22,30 @@ function sessionEnded(): Error {
 
 /**
  * All clients are Laravel portal clients: a client request needs the Laravel token set at login, still valid in
- * Laravel and belonging to the same email as the Supabase session. Returns the client's Laravel profile.
- * Throws 401 (code laravel_session_ended) otherwise; Laravel/integration failures throw LaravelApiError (no data,
- * no sign-out). Laravel is asked at most once per CHECK_TTL_MS per token.
+ * Laravel and belonging to the same email as the Supabase session. Returns the client's whole Laravel payload
+ * (profile + the client's own records, chosen by Laravel from the token). Throws 401 (code laravel_session_ended)
+ * otherwise; Laravel/integration failures throw LaravelApiError (no data, no sign-out). Laravel is asked at most
+ * once per CHECK_TTL_MS per token.
  */
-export async function requireLaravelClientSession(user: { email?: string | null }): Promise<Record<string, unknown>> {
+export async function requireLaravelClientPayload(user: { email?: string | null }): Promise<LaravelClientPayload> {
   const token = (await cookies()).get(LARAVEL_TOKEN_COOKIE)?.value ?? '';
   if (!token) throw sessionEnded();
   const key = tokenKey(token);
-  let profile = checkedTokens.get(key);
-  if (!profile) {
-    profile = (await laravelClientMe(token)) ?? undefined;
-    if (!profile) throw sessionEnded();
-    checkedTokens.set(key, profile, CHECK_TTL_MS);
+  let payload = checkedTokens.get(key);
+  if (!payload) {
+    payload = (await laravelClientMePayload(token)) ?? undefined;
+    if (!payload) throw sessionEnded();
+    checkedTokens.set(key, payload, CHECK_TTL_MS, payloadWeight(payload));
   }
   const sessionEmail = (user.email ?? '').trim().toLowerCase();
-  const laravelEmail = typeof profile.email === 'string' ? profile.email.trim().toLowerCase() : '';
+  const laravelEmail = typeof payload.profile.email === 'string' ? payload.profile.email.trim().toLowerCase() : '';
   if (!sessionEmail || laravelEmail !== sessionEmail) throw sessionEnded();
-  return profile;
+  return payload;
+}
+
+/** Same check as requireLaravelClientPayload; returns only the client's Laravel profile. */
+export async function requireLaravelClientSession(user: { email?: string | null }): Promise<Record<string, unknown>> {
+  return (await requireLaravelClientPayload(user)).profile;
 }
 
 /** Drops the cached check for a token (call on logout so a revoked token is refused at once). */

@@ -16,6 +16,8 @@ export type PermissionAction =
   | 'view_audit_logs'
   | 'use_client_dashboard'
   | 'use_admin_pages'
+  /** Staff pages outside /admin (Overview, Projects, Clients, Users, Audit logs, …): page access only. */
+  | 'use_staff_pages'
   | 'view_own_devices'
   | 'approve_deny_own_device'
   | 'change_own_password_profile'
@@ -35,6 +37,7 @@ export const PERMISSIONS: PermissionMatrix = {
     view_audit_logs:               true,
     use_client_dashboard:          false,
     use_admin_pages:               true,
+    use_staff_pages:               true,
     view_own_devices:              true,
     approve_deny_own_device:       true,
     change_own_password_profile:   true,
@@ -51,6 +54,7 @@ export const PERMISSIONS: PermissionMatrix = {
     view_audit_logs:               true,
     use_client_dashboard:          false,
     use_admin_pages:               false,
+    use_staff_pages:               true,
     view_own_devices:              true,
     approve_deny_own_device:       true,
     change_own_password_profile:   true,
@@ -67,6 +71,7 @@ export const PERMISSIONS: PermissionMatrix = {
     view_audit_logs:               false,
     use_client_dashboard:          true,
     use_admin_pages:               false,
+    use_staff_pages:               false,
     view_own_devices:              true,
     approve_deny_own_device:       true,
     change_own_password_profile:   true,

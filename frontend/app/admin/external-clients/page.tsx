@@ -28,6 +28,7 @@ const SOURCES: SourceOption[] = [
   { key: 'litigation_clients', label: 'Litigation Clients' },
   { key: 'patent_clients', label: 'Patent Clients' },
   { key: 'accounting_clients', label: 'Accounting Clients' },
+  { key: 'portal_clients', label: 'Client Portal Accounts' },
   // Core Reference
   { key: 'countries', label: 'Countries' },
   { key: 'associates', label: 'Associates' },
@@ -103,6 +104,18 @@ const COLUMNS: Record<string, { key: string; label: string }[]> = {
     { key: 'billing_address', label: 'Billing Address' },
     { key: 'client_type', label: 'Client Type' },
     { key: 'country', label: 'Country' },
+    { key: 'created_at', label: 'Created' },
+  ],
+  portal_clients: [
+    { key: 'id', label: '#' },
+    { key: 'company_name', label: 'Company' },
+    { key: 'username', label: 'Username' },
+    { key: 'email', label: 'Email' },
+    { key: 'contact_person', label: 'Contact Person' },
+    { key: 'country', label: 'Country' },
+    { key: 'status', label: 'Status' },
+    { key: 'department', label: 'Department Access' },
+    { key: 'last_login_at', label: 'Last Login' },
     { key: 'created_at', label: 'Created' },
   ],
   countries: [

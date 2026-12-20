@@ -68,7 +68,7 @@ export default function ClientUpdatesFeed() {
   const toggle = (id: string) => setOpen(value => value.includes(id) ? value.filter(item => item !== id) : [...value, id]);
 
   return <section className="reference-requirements client-updates" aria-labelledby="client-updates-title">
-    <header className="requirements-header client-update-rise" style={rise(0)}><h2 id="client-updates-title">Client Updates</h2><p>Announcements from AIP&amp;T for all clients.</p></header>
+    <header className="requirements-header client-update-rise" style={rise(0)}><h2 id="client-updates-title">Client Updates</h2><p>Announcements and updates from AIP&amp;T.</p></header>
     {loading ? <div className="requirements-list" role="status" aria-label="Loading client updates">
       {[0, 1, 2].map(index => <div key={index} className="requirements-card client-update-skeleton" aria-hidden="true"><span /><span /></div>)}
     </div>

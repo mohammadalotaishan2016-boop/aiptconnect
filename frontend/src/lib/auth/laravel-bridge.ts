@@ -54,6 +54,20 @@ export async function findProfileByEmail(email: string) {
 }
 
 /**
+ * Which system checks this login's password, decided on the server BEFORE any password is checked, from trusted
+ * data only (the Supabase profile role), never from the browser:
+ * - a username -> Laravel (Supabase has no usernames);
+ * - an email whose profile is administrator / sub_administrator -> Supabase;
+ * - any other email (client profile, or no profile: maybe a portal client not linked yet) -> Laravel.
+ * Exactly one system is asked; a "no" from it is final (no fallback to the other one). Throws on lookup errors.
+ */
+export async function resolveLoginAuthority(login: string, isEmail: boolean): Promise<'supabase' | 'laravel'> {
+  if (!isEmail) return 'laravel';
+  const role = (await findProfileByEmail(login))?.profile.role;
+  return role === 'administrator' || role === 'sub_administrator' ? 'supabase' : 'laravel';
+}
+
+/**
  * Laravel has already accepted this client's email + password. Opens a normal Supabase session for the
  * EXISTING active client profile with the same email (no account is created, no password is used),
  * applies the same device limit as the login Edge Function, and stores the Laravel token in an httpOnly cookie.
