@@ -5,7 +5,7 @@ import { AuthCard } from './AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
-import { destinations, getRoleDestination } from '../lib/auth/role-routing';
+import { destinations, getRoleDestination, LOGIN_PATHS } from '../lib/auth/role-routing';
 import { PORTAL_USERNAME } from '../lib/auth/portal-username';
 
 /** Which login page: `/login` (client portal) or `/login-admin` (administrators, Supabase only). */
@@ -327,7 +327,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             </p>
           ) : (
             <p className="auth-link">
-              Are you a client? <Link href="/login">Log in to the client portal</Link>
+              Are you a client? <Link href={LOGIN_PATHS.client}>Log in to the client portal</Link>
             </p>
           )}
         </form>

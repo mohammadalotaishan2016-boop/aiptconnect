@@ -5,6 +5,7 @@ import ActionIcon from '../../src/components/ActionIcon';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { LOGIN_PATHS } from '../../src/lib/auth/role-routing';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import '../services.css';
 
@@ -35,7 +36,7 @@ export default function ServicesPage() {
     if(!supabase) throw Error('Supabase is not configured for this environment.');
     const {data:{session}}=await supabase.auth.getSession();
     if(!session){
-      router.replace('/login');
+      router.replace(LOGIN_PATHS.admin);
       return null;
     }
     const response=await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/services${path}`,{

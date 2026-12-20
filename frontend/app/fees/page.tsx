@@ -4,6 +4,7 @@ import ActionIcon from '../../src/components/ActionIcon';
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { LOGIN_PATHS } from '../../src/lib/auth/role-routing';
 import { fetchSupabaseFunction, getSupabaseBrowserClient, setFeeSyncActivity } from '../../src/lib/supabase/browser';
 
 type Category = 'Trademark' | 'Patent' | 'Design' | 'Copyright' | 'Others' | 'Classes' | 'Up to 5 classes' | 'Multi-class' | 'Up to 3 classes';
@@ -114,7 +115,7 @@ export default function FeesPage() {
 
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        router.replace('/login');
+        router.replace(LOGIN_PATHS.admin);
         return;
       }
 
@@ -193,7 +194,7 @@ export default function FeesPage() {
 
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        router.replace('/login');
+        router.replace(LOGIN_PATHS.admin);
         return;
       }
       setFeeSyncActivity(true);

@@ -4,6 +4,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import type { PermissionPage } from './client-permissions';
 import { useClientPermissions } from '../components/ClientPermissions';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from './supabase/browser';
+import { LOGIN_PATHS } from './auth/role-routing';
 export function useAdministratorAccess(clientDestination = '/client-dashboard', clientPage?: PermissionPage) {
  const router = useRouter(); const pathname = usePathname(); const { canManage, can } = useClientPermissions(clientPage); const clientAllowed = clientPage ? can('view') : canManage;
  const [access, setAccess] = useState<'checking' | 'allowed' | 'denied'>('checking');
@@ -17,7 +18,7 @@ export function useAdministratorAccess(clientDestination = '/client-dashboard', 
    const { data: { user }, error } = await db.auth.getUser();
    if (error) throw error;
    if (!active) return;
-   if (!user) { router.replace('/login'); return; }
+   if (!user) { router.replace(pathname.startsWith('/client-dashboard') ? LOGIN_PATHS.client : LOGIN_PATHS.admin); return; }
    const { data: profile, error: profileError } = await db.from('profiles').select('role').eq('id', user.id).maybeSingle();
    if (profileError) throw profileError;
    if (!active) return;

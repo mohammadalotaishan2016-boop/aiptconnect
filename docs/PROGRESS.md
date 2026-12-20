@@ -1625,3 +1625,14 @@ Details: `ipt-connect-pack/docs/tasks/L1a-production-dba-handoff.md` (top note, 
 **Local test data:** temporary `localadmin` username set with `bootstrap_admin_username` (local DB, one local audit row) and removed afterwards. `bootstrap-admin-username.cjs` itself refused (fails closed) because local Laravel rejects the signature.
 **Notes:** `/login-admin` uses the shared auth-page look (lavender, T116b) like `/login`; teal admin colour would be a design decision. Logged-out users on staff pages still go to `/login` (Task 03).
 **Next:** Task 03 after approval.
+
+## Dual login T03 — Administrator dashboard access (2026-12-20, user approved; branch `task/t03-admin-dashboard-access` from `task/t02-admin-login`, committed, NOT pushed)
+**Already in place (checked, unchanged):** middleware verifies the Supabase session (`getUser`) and the role/status from `profiles` on every staff page; `/admin/*` administrator only, other staff pages administrator + sub_administrator, clients → `/client-dashboard`; login → `/overview`.
+**Done:**
+- `src/lib/auth/role-routing.ts`: shared `LOGIN_PATHS` (`admin: /login-admin`, `client: /login`).
+- `middleware.ts`: not logged in / forged session / Supabase config missing / inactive or unknown role → `/login-admin` on staff pages, `/login` on client pages (query string dropped). Device-revoked and Laravel-session-ended redirects (client pages only) unchanged.
+- `app/fees/page.tsx`, `app/services/page.tsx`, `src/lib/admin-documents.ts`: "no session" redirects → `/login-admin` (admin documents on `/client-dashboard/*` → `/login`). `LoginForm` client link uses `LOGIN_PATHS`.
+- Left for Task 08: sign-out (`AccountMenu`), 30-min idle logout (`AdminAppShell`), device-revoked banner — still go to `/login`.
+**Tests (local):** `tsc` 0; live 17/17 (24 staff pages → `/login-admin`, client pages → `/login`, forged cookie → `/login-admin`, admin opens 9 modules, 5 refreshes + an EXPIRED access token → 200 with token renewed, admin kept out of client dashboard, dashboard data API 200, sub_administrator `/overview` 200 and `/admin/*` → `/overview`, client session → `/client-dashboard` from 5 staff pages); browser (Chrome) 8/8 (logged out `/overview` → `/login-admin` → login → `/overview` with KPI data, reload stays, `/users` opens, no page errors); Task 02 regressions: unit 31/31, live 14/14; `client-permissions-regression` PASS.
+**Notes:** External Integration card on `/overview` shows its friendly error (API 502: local Laravel "Invalid signature" — Task 04 / T01 blocker). A test client Supabase session was created locally (service-role magic link) for the client checks. A form clicked before the page finished loading does a plain reload (pre-existing on `/login` too; no data sent).
+**Next:** Task 04 after approval (needs T01 decision 2).

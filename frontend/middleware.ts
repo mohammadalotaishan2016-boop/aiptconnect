@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
 import { can } from './src/lib/permissions';
-import { destinations } from './src/lib/auth/role-routing';
+import { destinations, LOGIN_PATHS } from './src/lib/auth/role-routing';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
 
 const CLIENT_PREFIXES = ['/client-dashboard'];
@@ -62,11 +62,20 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
+  const isClientRoute = CLIENT_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + '/'),
+  );
+  const isAdminRoute = ADMIN_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + '/'),
+  );
+  // Separate login pages: client pages -> /login (client portal), every staff page -> /login-admin.
+  const loginPath = isClientRoute ? LOGIN_PATHS.client : LOGIN_PATHS.admin;
+
   const { url: supabaseUrl, key: supabaseKey } = getPublicSupabaseConfig();
 
   if (!supabaseUrl || !supabaseKey) {
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
+    loginUrl.pathname = loginPath;
     loginUrl.search = '?config_error=supabase';
     return NextResponse.redirect(loginUrl);
   }
@@ -99,16 +108,10 @@ export async function middleware(request: NextRequest) {
 
   if (!user) {
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    return NextResponse.redirect(loginUrl);
+    loginUrl.pathname = loginPath;
+    loginUrl.search = '';
+    return withSecurityHeaders(NextResponse.redirect(loginUrl));
   }
-
-  const isClientRoute = CLIENT_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(p + '/'),
-  );
-  const isAdminRoute = ADMIN_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(p + '/'),
-  );
 
   // Role guard (every protected page): /admin/* is administrator only, /client-dashboard/* is client only,
   // every other protected page is a staff page (administrator and sub_administrator).
@@ -124,7 +127,8 @@ export async function middleware(request: NextRequest) {
 
     if (!can(role, action)) {
       const target = request.nextUrl.clone();
-      target.pathname = destinations[role as keyof typeof destinations] ?? '/login';
+      // Wrong role -> own home; inactive or unknown role -> the login page for this kind of page.
+      target.pathname = destinations[role as keyof typeof destinations] ?? loginPath;
       target.search = '';
       return withSecurityHeaders(NextResponse.redirect(target));
     }
