@@ -104,7 +104,7 @@ Deno.serve(async (request) => {
       }
       const profiles = [];
       for (let offset = 0; ; offset += 1000) {
-        const result = await db.from("profiles").select("id,full_name,company_name,logo_url,role,max_devices,approval_status,approved_at,approved_by,reviewed_at,reviewed_by,account_status,failed_login_attempts,locked_at,last_login_ip,last_login_at,created_at,client_id,client:clients(id,assigned_id,company_name)").order("id").range(offset, offset + 999);
+        const result = await db.from("profiles").select("id,full_name,company_name,logo_url,role,max_devices,username,approval_status,approved_at,approved_by,reviewed_at,reviewed_by,account_status,failed_login_attempts,locked_at,last_login_ip,last_login_at,created_at,client_id,client:clients(id,assigned_id,company_name)").order("id").range(offset, offset + 999);
         if (result.error) throw result.error;
         profiles.push(...result.data);
         if (result.data.length < 1000) break;
@@ -131,6 +131,7 @@ Deno.serve(async (request) => {
           ip: profile?.last_login_ip ?? "-",
           role: profile?.role ?? "client",
           max_devices: profile?.max_devices ?? 1,
+          username: profile?.username ?? null,
           approval_status: profile?.approval_status ?? "pending",
           registration_date: profile?.created_at ?? user.created_at,
           approved_at: profile?.approved_at ?? null,
@@ -176,20 +177,36 @@ Deno.serve(async (request) => {
       }
       if (id === user.id && (body.account_status === 'inactive' || ['pending', 'rejected', 'suspended'].includes(body.approval_status))) return json({ error: 'You cannot revoke your own administrator access.' }, 409);
       if (id === user.id && (body.role !== undefined || body.max_devices !== undefined)) return json({ error: 'You cannot change your own role or max devices.' }, 409);
-      if (Object.keys(body).some((key) => !['approval_status', 'account_status', 'unlock', 'role', 'max_devices'].includes(key))) return json({ error: 'Unsupported account update.' }, 400);
+      if (id === user.id && body.username !== undefined) return json({ error: 'You cannot change your own username.' }, 409);
+      if (Object.keys(body).some((key) => !['approval_status', 'account_status', 'unlock', 'role', 'max_devices', 'username'].includes(key))) return json({ error: 'Unsupported account update.' }, 400);
       const updates: Record<string, unknown> = {};
       let approvedClientId: string | null = null;
 
-      // role / max_devices — fetch before_data for audit
+      // role / max_devices / username — fetch before_data for audit
       let roleMaxBefore: Record<string, unknown> = {};
-      if (body.role !== undefined || body.max_devices !== undefined) {
-        const { data: before } = await db.from('profiles').select('role,max_devices').eq('id', id).maybeSingle();
-        if (before) roleMaxBefore = { role: before.role, max_devices: before.max_devices };
+      let currentRole: string | null = null;
+      if (body.role !== undefined || body.max_devices !== undefined || body.username !== undefined) {
+        const { data: before } = await db.from('profiles').select('role,max_devices,username').eq('id', id).maybeSingle();
+        if (before) {
+          currentRole = before.role;
+          roleMaxBefore = { role: before.role, max_devices: before.max_devices, ...(body.username !== undefined ? { username: before.username } : {}) };
+        }
       }
       if (body.role !== undefined) {
         const allowedRoles = ['administrator', 'client', 'sub_administrator'];
         if (!allowedRoles.includes(String(body.role))) return json({ error: 'Role must be administrator, client, or sub_administrator.' }, 400);
         updates.role = String(body.role);
+        // Staff usernames only: a staff account changed to client loses its username (clients use their Laravel username).
+        if (updates.role === 'client') updates.username = null;
+      }
+      if (body.username !== undefined) {
+        // Staff login username (L4b). Empty = remove. Lowercase, 3–64 letters, numbers, dashes or underscores.
+        // The Next.js route has already checked it against Laravel client portal usernames.
+        const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : body.username === null ? '' : null;
+        if (username === null || (username && !/^[a-z0-9_-]{3,64}$/.test(username))) return json({ error: 'Username must be 3–64 letters, numbers, dashes or underscores.' }, 400);
+        const finalRole = String(updates.role ?? currentRole ?? '');
+        if (username && finalRole !== 'administrator' && finalRole !== 'sub_administrator') return json({ error: 'Only administrator and sub-administrator accounts can have a username. Clients log in with their client portal username.' }, 400);
+        if (updates.role !== 'client') updates.username = username || null;
       }
       if (body.max_devices !== undefined) {
         const md = Math.round(Number(body.max_devices));
@@ -218,12 +235,14 @@ Deno.serve(async (request) => {
         updates.status = body.account_status === "active" ? "active" : "deactivated";
       }
       if (!Object.keys(updates).length) return json({ error: 'No valid account changes were supplied.' }, 400);
-      const { data, error: updateError } = await db.from("profiles").update(updates).eq("id", id).select("id,full_name,company_name,logo_url,role,max_devices,approval_status,approved_at,approved_by,reviewed_at,reviewed_by,account_status,failed_login_attempts,locked_at,last_login_ip,last_login_at,client_id").single();
+      const { data, error: updateError } = await db.from("profiles").update(updates).eq("id", id).select("id,full_name,company_name,logo_url,role,max_devices,username,approval_status,approved_at,approved_by,reviewed_at,reviewed_by,account_status,failed_login_attempts,locked_at,last_login_ip,last_login_at,client_id").single();
+      if (updateError?.code === '23505') return json({ error: 'This username is already used by another account.' }, 409);
       if (updateError) throw updateError;
       const auditBefore = Object.keys(roleMaxBefore).length ? roleMaxBefore : null;
       const auditAfter: Record<string, unknown> = { approval_status: data.approval_status, account_status: data.account_status, client_id: data.client_id };
       if (body.role !== undefined) auditAfter.role = data.role;
       if (body.max_devices !== undefined) auditAfter.max_devices = data.max_devices;
+      if (body.username !== undefined || updates.username !== undefined) auditAfter.username = data.username;
       const auditResult = await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "user_account", entity_id: id, action: "update", before_data: auditBefore, after_data: auditAfter });
       if (auditResult.error) throw auditResult.error;
       let emailDelivered: boolean | null = null;

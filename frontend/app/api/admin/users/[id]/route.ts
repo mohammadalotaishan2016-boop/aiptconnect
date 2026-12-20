@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, createAdminClient } from '../../../../../src/lib/supabase/server';
 import { extractIdempotencyKey, checkIdempotencyKey, saveIdempotencyResult, idempotentResponse } from '../../../../../src/lib/idempotency';
+import { laravelPortalUsernameTaken } from '../../../../../src/lib/laravel-api';
+import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../../../../src/lib/auth/portal-username';
 
 const ROUTE = '/api/admin/users';
 
@@ -54,6 +56,26 @@ export async function PUT(
     if (!supabaseUrl || !anonKey) return NextResponse.json({ error: 'Service not configured.' }, { status: 503 });
 
     const body = await req.text().catch(() => '{}');
+
+    // Staff login username: must not equal a Laravel client portal username (the login page could not tell them
+    // apart). Format, staff-only and uniqueness are enforced again by the users Edge Function and the database.
+    const requested = (() => { try { return (JSON.parse(body) as { username?: unknown }).username; } catch { return undefined; } })();
+    // Nobody changes their own username (the Edge Function refuses it too); answered before asking Laravel.
+    if (requested !== undefined && id === session!.user.id) {
+      return NextResponse.json({ error: 'You cannot change your own username.' }, { status: 409 });
+    }
+    if (typeof requested === 'string' && requested.trim()) {
+      const username = requested.trim().toLowerCase();
+      if (!STAFF_USERNAME.test(username)) return NextResponse.json({ error: `Username: ${STAFF_USERNAME_HINT}` }, { status: 400 });
+      let taken: boolean;
+      try {
+        taken = await laravelPortalUsernameTaken(username, { fresh: true });
+      } catch {
+        return NextResponse.json({ error: 'The username could not be checked against client portal accounts. Please try again.' }, { status: 503 });
+      }
+      if (taken) return NextResponse.json({ error: 'This username is already used by a client portal account. Choose another one.' }, { status: 409 });
+    }
+
     const upstream = await fetch(`${supabaseUrl}/functions/v1/users/${id}`, {
       method: 'PUT',
       headers: {

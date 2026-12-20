@@ -3,8 +3,8 @@ import { getPublicSupabaseConfig } from '../../../../src/lib/supabase/public-con
 import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/lib/rate-limit';
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLoginSuccess, recordLoginFailure } from '../../../../src/lib/metrics';
-import { laravelClientLogin, laravelClientLogout } from '../../../../src/lib/laravel-api';
-import { bridgeLaravelClient, NOT_LINKED, resolveLoginAuthority } from '../../../../src/lib/auth/laravel-bridge';
+import { laravelClientLogin, laravelClientLogout, laravelPortalUsernameTaken } from '../../../../src/lib/laravel-api';
+import { bridgeLaravelClient, NOT_LINKED, resolveLoginAuthority, type LoginAuthority } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
 import { PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
 import { isCrossSiteRequest } from '../../../../src/lib/same-origin';
@@ -69,19 +69,29 @@ export async function POST(req: NextRequest) {
   }
 
   // 1. Decide on the server, BEFORE any password is checked, which ONE system owns this login (trusted profile
-  //    role, never the browser). Administrators / sub-administrators -> Supabase; usernames and every other email
-  //    (clients) -> Laravel, the source of truth for client passwords. A "no" from that system is final: there is
-  //    no fallback to the other one, and staff passwords never reach Laravel.
-  let authority: 'supabase' | 'laravel';
+  //    profile, never the browser). Administrator / sub-administrator email or staff username (profiles.username)
+  //    -> Supabase; every other username or email (clients) -> Laravel, the source of truth for client passwords.
+  //    A "no" from that system is final: there is no fallback to the other one, and staff passwords never reach
+  //    Laravel.
+  let resolved: LoginAuthority;
   try {
-    authority = await resolveLoginAuthority(login, isEmail);
+    resolved = await resolveLoginAuthority(login, isEmail);
   } catch (cause) {
     recordError(ROUTE);
     log.error('profile_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
     return NextResponse.json({ error: 'Unable to reach the login service. Please try again.' }, { status: 503 });
   }
 
-  if (authority === 'laravel') return laravelLogin({ req, login, password, ip, parsed, start, log });
+  if (resolved.authority === 'laravel') return laravelLogin({ req, login, password, ip, parsed, start, log });
+
+  // A staff username that a client portal account also uses is refused, never guessed (saving such a username
+  // is blocked on /users). If Laravel cannot answer, staff can still log in (it is only a duplicate check).
+  if (resolved.viaUsername && await laravelPortalUsernameTaken(login).catch(() => false)) {
+    recordLoginFailure();
+    log.warn('username_conflict', { durationMs: Date.now() - start });
+    return NextResponse.json(INVALID_LOGIN, { status: 401 });
+  }
+  const signInEmail = resolved.email;
 
   // 2. Existing Supabase login (administrators and sub-administrators).
   let upstream: Response | null = null;
@@ -93,7 +103,7 @@ export async function POST(req: NextRequest) {
         apikey: publicKey,
         'x-forwarded-for': ip,
       },
-      body: JSON.stringify({ email: login, password, device_fingerprint: parsed.device_fingerprint }),
+      body: JSON.stringify({ email: signInEmail, password, device_fingerprint: parsed.device_fingerprint }),
     });
   } catch {
     recordError(ROUTE);
@@ -120,7 +130,19 @@ export async function POST(req: NextRequest) {
   // so client, staff and unknown emails cannot be told apart. The lock (423) is unchanged.
   if (upstream.status === 401) return NextResponse.json(INVALID_LOGIN, { status: 401 });
 
-  const response = new NextResponse(responseText, {
+  // Username login: after a correct password the page needs the account email for the Supabase sign-in step.
+  // Only on success, so a wrong password never reveals which email a username belongs to.
+  let outgoing = responseText;
+  if (upstream.ok && resolved.viaUsername) {
+    try {
+      const parsedBody = JSON.parse(responseText) as Record<string, unknown>;
+      outgoing = JSON.stringify({ ...parsedBody, sign_in_email: signInEmail });
+    } catch {
+      // Non-JSON success body: passed through unchanged.
+    }
+  }
+
+  const response = new NextResponse(outgoing, {
     status: upstream.status,
     headers: { 'Content-Type': 'application/json' },
   });

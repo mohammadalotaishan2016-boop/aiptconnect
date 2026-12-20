@@ -1,6 +1,7 @@
 // Server-only: uses node:crypto and secret env vars. Never import from client components.
 import { createHash, createSign, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
+import { BoundedTtlCache } from './bounded-ttl-cache';
 
 /** Error with a safe, user-facing message and an HTTP status for the route to return. */
 export class LaravelApiError extends Error {
@@ -142,6 +143,26 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
     throw new LaravelApiError('Laravel returned an unexpected JSON response.', 502);
   }
   return body as { data: unknown } & Record<string, unknown>;
+}
+
+/** Lowercase usernames of all Laravel client portal accounts, kept 60 s (one entry; weight = number of names). */
+const portalUsernames = new BoundedTtlCache<'all', Set<string>>(1, 1_000_000);
+
+/**
+ * True when a Laravel client portal account already uses this username (case-insensitive). Used so a staff
+ * username (profiles.username) never equals a client username. `fresh` skips the 60 s cache (when saving).
+ * Throws LaravelApiError when Laravel cannot answer.
+ */
+export async function laravelPortalUsernameTaken(username: string, { fresh = false } = {}): Promise<boolean> {
+  let names = fresh ? undefined : portalUsernames.get('all');
+  if (!names) {
+    const body = await laravelGet('portal_clients');
+    const raw = body.data as unknown;
+    const rows = Array.isArray(raw) ? raw : raw && typeof raw === 'object' && Array.isArray((raw as { data?: unknown }).data) ? (raw as { data: unknown[] }).data : [];
+    names = new Set(rows.map((row) => String((row as { username?: unknown })?.username ?? '').trim().toLowerCase()).filter(Boolean));
+    portalUsernames.set('all', names, 60_000, Math.max(1, names.size));
+  }
+  return names.has(username.trim().toLowerCase());
 }
 
 /*

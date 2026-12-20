@@ -53,18 +53,46 @@ export async function findProfileByEmail(email: string) {
   return profile ? { userId, profile } : null;
 }
 
+const isStaffRole = (role: unknown) => role === 'administrator' || role === 'sub_administrator';
+
+/**
+ * The email of the staff (administrator / sub_administrator) account with this username (profiles.username,
+ * lowercase), or null. Service role; throws on lookup errors.
+ */
+async function findStaffEmailByUsername(username: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const { data: profile, error } = await admin
+    .from('profiles')
+    .select('id,role')
+    .eq('username', username.trim().toLowerCase())
+    .maybeSingle();
+  if (error) throw error;
+  if (!profile || !isStaffRole(profile.role)) return null;
+  const { data, error: userError } = await admin.auth.admin.getUserById(profile.id);
+  if (userError) throw userError;
+  return data.user?.email?.toLowerCase() ?? null;
+}
+
+export type LoginAuthority =
+  | { authority: 'supabase'; email: string; viaUsername: boolean }
+  | { authority: 'laravel' };
+
 /**
  * Which system checks this login's password, decided on the server BEFORE any password is checked, from trusted
- * data only (the Supabase profile role), never from the browser:
- * - a username -> Laravel (Supabase has no usernames);
+ * data only (Supabase profiles), never from the browser:
+ * - a username of a staff profile (profiles.username) -> Supabase, with that account's email;
+ * - any other username -> Laravel (client portal usernames);
  * - an email whose profile is administrator / sub_administrator -> Supabase;
  * - any other email (client profile, or no profile: maybe a portal client not linked yet) -> Laravel.
  * Exactly one system is asked; a "no" from it is final (no fallback to the other one). Throws on lookup errors.
  */
-export async function resolveLoginAuthority(login: string, isEmail: boolean): Promise<'supabase' | 'laravel'> {
-  if (!isEmail) return 'laravel';
+export async function resolveLoginAuthority(login: string, isEmail: boolean): Promise<LoginAuthority> {
+  if (!isEmail) {
+    const email = await findStaffEmailByUsername(login);
+    return email ? { authority: 'supabase', email, viaUsername: true } : { authority: 'laravel' };
+  }
   const role = (await findProfileByEmail(login))?.profile.role;
-  return role === 'administrator' || role === 'sub_administrator' ? 'supabase' : 'laravel';
+  return isStaffRole(role) ? { authority: 'supabase', email: login, viaUsername: false } : { authority: 'laravel' };
 }
 
 /**

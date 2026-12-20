@@ -2092,6 +2092,7 @@ export type Database = {
           status: string
           updated_at: string
           updated_by: string | null
+          username: string | null
         }
         Insert: {
           account_status?: string
@@ -2120,6 +2121,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          username?: string | null
         }
         Update: {
           account_status?: string
@@ -2148,6 +2150,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          username?: string | null
         }
         Relationships: [
           {

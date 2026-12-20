@@ -126,13 +126,15 @@ export default function LoginPage() {
       if (response.ok && body.ok) {
         // Laravel client login: the server already opened the session (httpOnly cookies).
         if (body.session !== 'set') {
-          // Only the Supabase-password path gets here, and it is email-only.
-          if (!isEmail) {
+          // Only the Supabase-password path (staff) gets here. A staff username login: the server returns the
+          // account email after the password was accepted.
+          const signInEmail = isEmail ? normalizedLogin : typeof body.sign_in_email === 'string' ? body.sign_in_email : '';
+          if (!signInEmail) {
             setServerError('Sign-in failed. Please try again.');
             return;
           }
           const { error: signInError } = await supabase.auth.signInWithPassword({
-            email: normalizedLogin,
+            email: signInEmail,
             password,
           });
           if (signInError) {

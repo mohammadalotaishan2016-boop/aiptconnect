@@ -9,6 +9,10 @@ import './laravel-links.css';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
+import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../src/lib/auth/portal-username';
+
+/** Roles that may have a login username (profiles.username). */
+const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
 
 type User = {
   id: string;
@@ -24,6 +28,8 @@ type User = {
   ip: string;
   role: string;
   max_devices: number;
+  /** Staff login username (administrator / sub_administrator only); null when not set. */
+  username?: string | null;
   approval_status: 'pending' | 'approved' | 'rejected' | 'suspended';
   account_status: 'active' | 'inactive';
   failed_login_attempts: number;
@@ -89,6 +95,7 @@ export default function UsersPage() {
   const [editUser, setEditUser] = useState<User | null>(null);
   const [editRole, setEditRole] = useState('');
   const [editMaxDevices, setEditMaxDevices] = useState(1);
+  const [editUsername, setEditUsername] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [devicePanelUserId, setDevicePanelUserId] = useState<string | null>(null);
@@ -289,6 +296,7 @@ export default function UsersPage() {
     setEditUser(user);
     setEditRole(user.role);
     setEditMaxDevices(user.max_devices ?? 1);
+    setEditUsername(user.username ?? '');
     setEditError('');
   };
   const saveEdit = async () => {
@@ -299,6 +307,11 @@ export default function UsersPage() {
       const payload: Record<string, unknown> = {};
       if (editRole !== editUser.role) payload.role = editRole;
       if (editMaxDevices !== (editUser.max_devices ?? 1)) payload.max_devices = editMaxDevices;
+      const username = editUsername.trim().toLowerCase();
+      if (STAFF_ROLES.has(editRole) && username !== (editUser.username ?? '')) {
+        if (username && !STAFF_USERNAME.test(username)) { setEditError(`Username: ${STAFF_USERNAME_HINT}`); return; }
+        payload.username = username || null;
+      }
       if (!Object.keys(payload).length) { setEditUser(null); return; }
       const response = await fetch(`/api/admin/users/${editUser.id}`, {
         method: 'PUT',
@@ -570,7 +583,7 @@ export default function UsersPage() {
                         {user.logo_url ? <img className="user-logo" src={user.logo_url} alt="" /> : <span className="user-logo-placeholder">{user.full_name.slice(0, 1).toUpperCase() || '?'}</span>}
                         <b>{user.full_name || 'Unnamed user'}</b>
                       </td>
-                      <td className="user-email-cell">{user.email}</td>
+                      <td className="user-email-cell">{user.email}{user.username && <small style={{ display: 'block', opacity: 0.6 }}>@{user.username}</small>}</td>
                       <td>{user.company_name || '-'}</td>
                       <td>{user.role}</td>
                       <td>
@@ -745,6 +758,23 @@ export default function UsersPage() {
                 <option value="sub_administrator">Sub-administrator</option>
               </select>
             </label>
+            {STAFF_ROLES.has(editRole) && (
+              <label style={{ display: 'block', marginBottom: '14px' }}>
+                <span style={{ display: 'block', marginBottom: '4px', fontWeight: 600 }}>Login username <small style={{ fontWeight: 400, opacity: 0.6 }}>(optional; staff can log in with it or their email)</small></span>
+                <input
+                  type="text"
+                  value={editUsername}
+                  onChange={(e) => setEditUsername(e.target.value)}
+                  disabled={editBusy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="e.g. jsmith"
+                  aria-describedby="edit-username-hint"
+                  style={{ width: '100%' }}
+                />
+                <small id="edit-username-hint" style={{ display: 'block', marginTop: '4px', opacity: 0.6 }}>{STAFF_USERNAME_HINT} Leave empty to remove.</small>
+              </label>
+            )}
             <label style={{ display: 'block', marginBottom: '16px' }}>
               <span style={{ display: 'block', marginBottom: '4px', fontWeight: 600 }}>Max devices <small style={{ fontWeight: 400, opacity: 0.6 }}>(1–10)</small></span>
               <input
