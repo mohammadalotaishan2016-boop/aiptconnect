@@ -71,7 +71,8 @@ export async function POST(req: NextRequest) {
     return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
   }
 
-  const result = await laravelClientResetPassword({ email, token, password, password_confirmation: confirmation });
+  const clientIp = getClientIp(req);
+  const result = await laravelClientResetPassword({ email, token, password, password_confirmation: confirmation }, clientIp === 'unknown' ? null : clientIp);
   if (result.kind === 'ok') {
     log.info('client_reset_success');
     return reply(200, { ok: true, message: RESET_DONE });

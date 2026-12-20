@@ -1,5 +1,6 @@
 // Server-only: uses node:crypto and secret env vars. Never import from client components.
 import { createHash, createSign, randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 
 /** Error with a safe, user-facing message and an HTTP status for the route to return. */
 export class LaravelApiError extends Error {
@@ -52,21 +53,23 @@ function externalEndpoint(externalPath: string, suffix: string): string {
 
 /**
  * One signed request to the Laravel external API (X-API-KEY, X-TIMESTAMP, X-NONCE, RSA-SHA256 X-SIGNATURE over
- * method, path, timestamp, nonce and body hash). Returns Laravel's status and parsed JSON (null when not JSON).
- * Throws LaravelApiError(503) when Laravel cannot be reached. Never logs the body, headers or keys.
+ * method, path WITH query string (signature version 2), timestamp, nonce and body hash). Returns Laravel's status
+ * and parsed JSON (null when not JSON). Throws LaravelApiError(503) when Laravel cannot be reached.
+ * `endUserIp` (the visitor's address) lets Laravel count wrong client passwords per address.
+ * Never logs the body, headers or keys. Needs a Laravel that understands X-SIGNATURE-VERSION: 2 (deploy it first).
  */
 async function laravelSignedRequest(
   config: LaravelConfig,
   method: 'GET' | 'POST',
   url: URL,
-  options: { body?: unknown; clientToken?: string } = {},
+  options: { body?: unknown; clientToken?: string; endUserIp?: string | null } = {},
 ): Promise<{ status: number; ok: boolean; body: unknown }> {
   const payload = options.body === undefined ? '' : JSON.stringify(options.body);
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const nonce = randomBytes(16).toString('hex');
   const bodyHash = createHash('sha256').update(payload).digest('hex');
   const signer = createSign('RSA-SHA256');
-  signer.update([method, url.pathname, timestamp, nonce, bodyHash].join('\n'));
+  signer.update([method, url.pathname + url.search, timestamp, nonce, bodyHash].join('\n'));
   signer.end();
   const signature = signer.sign(config.privateKey, 'base64');
 
@@ -76,9 +79,11 @@ async function laravelSignedRequest(
     'X-TIMESTAMP': timestamp,
     'X-NONCE': nonce,
     'X-SIGNATURE': signature,
+    'X-SIGNATURE-VERSION': '2',
   };
   if (payload) headers['Content-Type'] = 'application/json';
   if (options.clientToken) headers['X-CLIENT-TOKEN'] = options.clientToken;
+  if (options.endUserIp && isIP(options.endUserIp)) headers['X-END-USER-IP'] = options.endUserIp;
 
   const upstream = await fetch(url, {
     method,
@@ -167,12 +172,12 @@ function clientEndpoint(config: LaravelConfig, suffix: string): URL | null {
  * Checks a client's login (email OR username; Laravel decides which) + password with Laravel.
  * 'unavailable' means Laravel could not decide (not configured, down, refused us).
  */
-export async function laravelClientLogin(login: string, password: string): Promise<LaravelClientLoginResult> {
+export async function laravelClientLogin(login: string, password: string, endUserIp?: string | null): Promise<LaravelClientLoginResult> {
   try {
     const config = laravelConfig();
     const url = clientEndpoint(config, '/client/login');
     if (!url) return { kind: 'unavailable' };
-    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: { login, password } });
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: { login, password }, endUserIp });
     const message = laravelMessage(body, '');
 
     if (status === 200) {
@@ -255,12 +260,12 @@ export type LaravelClientFormResult =
  * Signed POST to a public Laravel client endpoint (no client token). Laravel's own validation decides (422 with
  * field errors). Never logs the body (it holds passwords and reset codes).
  */
-async function laravelClientForm(suffix: string, payload: Record<string, unknown>): Promise<LaravelClientFormResult> {
+async function laravelClientForm(suffix: string, payload: Record<string, unknown>, endUserIp?: string | null): Promise<LaravelClientFormResult> {
   try {
     const config = laravelConfig();
     const url = clientEndpoint(config, suffix);
     if (!url) return { kind: 'unavailable' };
-    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload });
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload, endUserIp });
     const message = laravelMessage(body, '');
     if (status === 200 || status === 201) return { kind: 'ok', message };
     if (status === 422) {
@@ -297,9 +302,12 @@ export function laravelClientForgotPassword(email: string) {
   return laravelClientForm('/client/password/forgot', { email });
 }
 
-/** POST /client/password/reset with the emailed code; ends the client's Laravel sessions on success. */
-export function laravelClientResetPassword(input: { email: string; token: string; password: string; password_confirmation: string }) {
-  return laravelClientForm('/client/password/reset', input);
+/**
+ * POST /client/password/reset with the emailed code; ends the client's Laravel sessions on success.
+ * `endUserIp`: the login lock for this address is cleared too.
+ */
+export function laravelClientResetPassword(input: { email: string; token: string; password: string; password_confirmation: string }, endUserIp?: string | null) {
+  return laravelClientForm('/client/password/reset', input, endUserIp);
 }
 
 /** Maps any thrown error to a safe JSON status + message (auth 401/403 with their `code`, Laravel errors, else 500). */

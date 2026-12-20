@@ -137,7 +137,8 @@ async function laravelLogin({ req, login, password, ip, parsed, start, log }: {
   req: NextRequest; login: string; password: string; ip: string;
   parsed: { device_fingerprint?: unknown }; start: number; log: ReturnType<typeof createLogger>;
 }): Promise<NextResponse> {
-  const laravel = await laravelClientLogin(login, password);
+  // The visitor's address lets Laravel count wrong passwords per address (others cannot lock this client out).
+  const laravel = await laravelClientLogin(login, password, ip === 'unknown' ? null : ip);
   if (laravel.kind === 'throttled') {
     recordLoginFailure();
     log.warn('laravel_login_throttled', { durationMs: Date.now() - start });
