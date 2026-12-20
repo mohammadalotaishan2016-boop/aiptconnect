@@ -22,7 +22,14 @@ export function normalizePrivateKey(value: string | undefined): string {
   return `-----BEGIN ${pem[1]}-----\n${body}\n-----END ${pem[1]}-----\n`;
 }
 
-type LaravelConfig = { baseUrl: URL; externalPath: string; apiKey: string; privateKey: string };
+/**
+ * Signature scheme the Laravel API verifies. 1 (default) = the existing Laravel `api.integration` middleware:
+ * RSA-SHA256 over method, PATH ONLY, timestamp, nonce, body hash. 2 = path WITH query string plus the
+ * `X-SIGNATURE-VERSION: 2` header; only for a Laravel that supports it (server env LARAVEL_SIGNATURE_VERSION=2).
+ */
+type SignatureVersion = 1 | 2;
+
+type LaravelConfig = { baseUrl: URL; externalPath: string; apiKey: string; privateKey: string; signatureVersion: SignatureVersion };
 
 /**
  * Reads and checks the Laravel connection settings (server env only). `externalPath` is LARAVEL_API_PATH
@@ -44,7 +51,8 @@ function laravelConfig(): LaravelConfig {
     console.error('laravel-api: LARAVEL_API_URL must be https (or http on 127.0.0.1/localhost).');
     throw new LaravelApiError('External data connection is misconfigured.', 503);
   }
-  return { baseUrl, externalPath: configuredPath.replace(/\/+$/, ''), apiKey, privateKey };
+  const signatureVersion: SignatureVersion = process.env.LARAVEL_SIGNATURE_VERSION?.trim() === '2' ? 2 : 1;
+  return { baseUrl, externalPath: configuredPath.replace(/\/+$/, ''), apiKey, privateKey, signatureVersion };
 }
 
 /** Swaps the trailing /clients of LARAVEL_API_PATH for `suffix` (e.g. /data, /client/login); '' when it does not end in /clients. */
@@ -54,10 +62,10 @@ function externalEndpoint(externalPath: string, suffix: string): string {
 
 /**
  * One signed request to the Laravel external API (X-API-KEY, X-TIMESTAMP, X-NONCE, RSA-SHA256 X-SIGNATURE over
- * method, path WITH query string (signature version 2), timestamp, nonce and body hash). Returns Laravel's status
- * and parsed JSON (null when not JSON). Throws LaravelApiError(503) when Laravel cannot be reached.
- * `endUserIp` (the visitor's address) lets Laravel count wrong client passwords per address.
- * Never logs the body, headers or keys. Needs a Laravel that understands X-SIGNATURE-VERSION: 2 (deploy it first).
+ * method, path (plus query string in signature version 2, see SignatureVersion), timestamp, nonce and body hash).
+ * Returns Laravel's status and parsed JSON (null when not JSON). Throws LaravelApiError(503) when Laravel cannot
+ * be reached. `endUserIp` (the visitor's address) lets Laravel count wrong client passwords per address.
+ * Never logs the body, headers or keys.
  */
 async function laravelSignedRequest(
   config: LaravelConfig,
@@ -70,7 +78,8 @@ async function laravelSignedRequest(
   const nonce = randomBytes(16).toString('hex');
   const bodyHash = createHash('sha256').update(payload).digest('hex');
   const signer = createSign('RSA-SHA256');
-  signer.update([method, url.pathname + url.search, timestamp, nonce, bodyHash].join('\n'));
+  const signedPath = config.signatureVersion === 2 ? url.pathname + url.search : url.pathname;
+  signer.update([method, signedPath, timestamp, nonce, bodyHash].join('\n'));
   signer.end();
   const signature = signer.sign(config.privateKey, 'base64');
 
@@ -80,8 +89,8 @@ async function laravelSignedRequest(
     'X-TIMESTAMP': timestamp,
     'X-NONCE': nonce,
     'X-SIGNATURE': signature,
-    'X-SIGNATURE-VERSION': '2',
   };
+  if (config.signatureVersion === 2) headers['X-SIGNATURE-VERSION'] = '2';
   if (payload) headers['Content-Type'] = 'application/json';
   if (options.clientToken) headers['X-CLIENT-TOKEN'] = options.clientToken;
   if (options.endUserIp && isIP(options.endUserIp)) headers['X-END-USER-IP'] = options.endUserIp;
@@ -120,6 +129,11 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
 
   const upstreamUrl = new URL(`${config.baseUrl.origin}${endpointPath}`);
   if (source !== 'all') upstreamUrl.searchParams.set('source', source);
+  return signedGetJson(config, upstreamUrl, `source=${source}`);
+}
+
+/** Signed GET of one Laravel external endpoint; maps Laravel errors to safe LaravelApiErrors. `label` is for logs. */
+async function signedGetJson(config: LaravelConfig, upstreamUrl: URL, label: string): Promise<{ data: unknown } & Record<string, unknown>> {
   const upstream = await laravelSignedRequest(config, 'GET', upstreamUrl);
   const body = upstream.body;
 
@@ -127,14 +141,14 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
     const message = laravelMessage(body, 'Laravel returned an error.');
     if (upstream.status >= 500) {
       // Laravel 5xx messages can contain raw SQL, host and database names. Log server-side only.
-      console.error(`laravel-api: Laravel ${upstream.status} for source=${source}:`, message);
+      console.error(`laravel-api: Laravel ${upstream.status} for ${label}:`, message);
       throw new LaravelApiError('This data section could not be loaded from Laravel. Please try again later.', 502);
     }
     if (upstream.status === 401 || upstream.status === 403) {
       // Laravel refused OUR server credentials (key, signature, timestamp, nonce), not the user's session.
       // Never pass 401/403 to the browser (it would look like a logged-out user). Log status, source and Laravel's
       // short message only: no headers, signature, key or response body.
-      console.error(`laravel-api: Laravel refused the request (${upstream.status}) for source=${source}:`, message.slice(0, 200));
+      console.error(`laravel-api: Laravel refused the request (${upstream.status}) for ${label}:`, message.slice(0, 200));
       throw new LaravelApiError('The Laravel connection was refused. Please contact support.', 502);
     }
     throw new LaravelApiError(message, upstream.status);
@@ -143,6 +157,25 @@ export async function laravelGet(source: string): Promise<{ data: unknown } & Re
     throw new LaravelApiError('Laravel returned an unexpected JSON response.', 502);
   }
   return body as { data: unknown } & Record<string, unknown>;
+}
+
+/** Source keys the connected Laravel offers (GET /api/external/sources), kept 5 min (one entry). */
+const sourceKeys = new BoundedTtlCache<'all', Set<string>>(1, 10_000);
+
+/** The data source keys Laravel offers (e.g. whether `portal_clients` exists). Throws LaravelApiError like laravelGet. */
+export async function laravelSourceKeys(): Promise<Set<string>> {
+  const cached = sourceKeys.get('all');
+  if (cached) return cached;
+  const config = laravelConfig();
+  const endpointPath = externalEndpoint(config.externalPath, '/sources');
+  if (!endpointPath) {
+    throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support the selected data source.', 503);
+  }
+  const body = await signedGetJson(config, new URL(`${config.baseUrl.origin}${endpointPath}`), 'sources');
+  const list = Array.isArray(body.data) ? body.data : [];
+  const keys = new Set(list.map((item) => String((item as { key?: unknown })?.key ?? '')).filter(Boolean));
+  sourceKeys.set('all', keys, 5 * 60_000, Math.max(1, keys.size));
+  return keys;
 }
 
 /** Lowercase usernames of all Laravel client portal accounts, kept 60 s (one entry; weight = number of names). */
