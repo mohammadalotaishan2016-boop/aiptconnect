@@ -64,12 +64,21 @@ export const strictLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRe
 /** 20 requests per 10 minutes — invitation accept/verify */
 export const moderateLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 20 });
 
+/**
+ * The visitor's IP for rate limits and for Laravel's per-address login lock.
+ * x-forwarded-for = "<what the caller sent>, <added by proxy 1>, …". The FIRST entry can be forged by the caller.
+ * TRUSTED_PROXY_HOPS (server env, optional) = how many proxies in front of the app append to the header: the IP is
+ * then the entry the outermost trusted proxy added, which the caller cannot forge. Unset or invalid = first entry
+ * (previous behaviour). Measure the header on staging before setting it: too large a value can make every
+ * visitor share one proxy address.
+ */
 export function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    req.headers.get('x-real-ip') ??
-    'unknown'
-  );
+  const forwarded = (req.headers.get('x-forwarded-for') ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+  const hops = Number(process.env.TRUSTED_PROXY_HOPS);
+  if (forwarded.length && Number.isInteger(hops) && hops > 0) {
+    return forwarded[Math.max(0, forwarded.length - hops)];
+  }
+  return forwarded[0] ?? req.headers.get('x-real-ip') ?? 'unknown';
 }
 
 export function rateLimitResponse(retryAfter: number): NextResponse {
