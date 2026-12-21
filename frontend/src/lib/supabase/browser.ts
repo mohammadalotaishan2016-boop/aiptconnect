@@ -1,7 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
-import { getPublicSupabaseConfig } from './public-config';
+import { getPublicSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from './public-config';
 
 let browserClient: SupabaseClient<Database> | null | undefined;
 const FEE_SYNC_ACTIVITY_KEY = 'aipt-fee-sync-activity';
@@ -28,7 +28,7 @@ export function getSupabaseBrowserClient() {
 
   const { url, key } = getSupabasePublicConfig();
 
-  browserClient = url && key ? createBrowserClient<Database>(url, key) : null;
+  browserClient = url && key ? createBrowserClient<Database>(url, key, { cookieOptions: SUPABASE_COOKIE_OPTIONS }) : null;
   return browserClient;
 }
 

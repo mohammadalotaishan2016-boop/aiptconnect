@@ -3,7 +3,7 @@ import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { Database } from '../supabase/database.types';
 import { createAdminClient } from '../supabase/server';
-import { getPublicSupabaseConfig } from '../supabase/public-config';
+import { getPublicSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from '../supabase/public-config';
 import {
   clientLoginAuthority,
   LARAVEL_SESSION_COOKIE,
@@ -173,6 +173,7 @@ export async function bridgeLaravelClient(input: BridgeInput): Promise<BridgeRes
   if (!url || !key) throw new Error('Supabase is not configured.');
   const response = NextResponse.json({ ok: true, session: 'set' });
   const supabase = createSSRClient<Database>(url, key, {
+    cookieOptions: SUPABASE_COOKIE_OPTIONS,
     cookies: {
       getAll: () => [],
       setAll: (cookiesToSet) => cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options)),

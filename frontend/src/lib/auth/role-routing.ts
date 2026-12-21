@@ -7,6 +7,19 @@ export const LOGIN_PATHS = { admin: '/login-admin', client: '/login' } as const;
 /** Which login page: `/login-admin` (staff) or `/login` (clients). */
 export type LoginPortal = keyof typeof LOGIN_PATHS;
 
+/** True for client portal pages (/client-dashboard and below). */
+export function isClientPagePath(pathname: string): boolean {
+  return pathname === '/client-dashboard' || pathname.startsWith('/client-dashboard/');
+}
+
+/**
+ * The login page for a page path: client pages -> /login, every other page -> /login-admin. Shared by middleware
+ * and every sign-out (logout button, idle logout, device sign-out), so each portal returns to its own login.
+ */
+export function loginPathFor(pathname: string): string {
+  return isClientPagePath(pathname) ? LOGIN_PATHS.client : LOGIN_PATHS.admin;
+}
+
 /** Home page for each role. Shared with middleware.ts for wrong-role redirects. */
 export const destinations: Record<ProfileRole, string> = {
   administrator: '/overview',

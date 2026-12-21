@@ -1,12 +1,12 @@
 import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
+import { getPublicSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from './src/lib/supabase/public-config';
 import { can } from './src/lib/permissions';
-import { destinations, LOGIN_PATHS } from './src/lib/auth/role-routing';
+import { destinations, isClientPagePath, LOGIN_PATHS, loginPathFor } from './src/lib/auth/role-routing';
+import { DEVICE_CHECK_COOKIE, DEVICE_FP_COOKIE } from './src/lib/auth/session-cookies';
 import { clientLoginAuthority, LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
 
-const CLIENT_PREFIXES = ['/client-dashboard'];
 const ADMIN_PREFIXES = ['/admin'];
 
 const PROTECTED_PREFIXES = [
@@ -62,14 +62,12 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
-  const isClientRoute = CLIENT_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(p + '/'),
-  );
+  const isClientRoute = isClientPagePath(pathname);
   const isAdminRoute = ADMIN_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(p + '/'),
   );
   // Separate login pages: client pages -> /login (client portal), every staff page -> /login-admin.
-  const loginPath = isClientRoute ? LOGIN_PATHS.client : LOGIN_PATHS.admin;
+  const loginPath = loginPathFor(pathname);
 
   const { url: supabaseUrl, key: supabaseKey } = getPublicSupabaseConfig();
 
@@ -88,6 +86,7 @@ export async function middleware(request: NextRequest) {
     supabaseUrl,
     supabaseKey,
     {
+      cookieOptions: SUPABASE_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -145,7 +144,7 @@ export async function middleware(request: NextRequest) {
   ) {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
+    loginUrl.pathname = LOGIN_PATHS.client;
     loginUrl.search = '?session_expired=1';
     const expired = NextResponse.redirect(loginUrl);
     response.cookies.getAll().forEach((cookie) => expired.cookies.set(cookie));
@@ -155,12 +154,12 @@ export async function middleware(request: NextRequest) {
 
   // Device session validation for client routes
   if (isClientRoute) {
-    const fp = request.cookies.get('aipt-device-fp')?.value;
+    const fp = request.cookies.get(DEVICE_FP_COOKIE)?.value;
     if (fp) {
-      // Short-lived validation cache cookie (60s) to avoid DB hit on every request
-      const cacheKey = `aipt-ds-valid`;
-      const cached = request.cookies.get(cacheKey)?.value;
-      if (!cached) {
+      // Short-lived validation cache cookie (60s) to avoid DB hit on every request. Valid only for the user it was
+      // set for, so a later sign-in of another account in this browser is always checked.
+      const cached = request.cookies.get(DEVICE_CHECK_COOKIE)?.value;
+      if (cached !== user.id) {
         const serviceUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
         const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (serviceKey) {
@@ -179,14 +178,14 @@ export async function middleware(request: NextRequest) {
           if (!device) {
             // Device was revoked — sign out and redirect
             const loginUrl = request.nextUrl.clone();
-            loginUrl.pathname = '/login';
+            loginUrl.pathname = LOGIN_PATHS.client;
             // Clear the device cookie
-            response.cookies.delete('aipt-device-fp');
+            response.cookies.delete(DEVICE_FP_COOKIE);
             return NextResponse.redirect(loginUrl);
           }
 
           // Set a short-lived cache cookie to avoid repeated DB lookups
-          response.cookies.set(cacheKey, '1', {
+          response.cookies.set(DEVICE_CHECK_COOKIE, user.id, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',

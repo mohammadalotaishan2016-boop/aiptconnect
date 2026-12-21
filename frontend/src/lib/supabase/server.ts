@@ -2,7 +2,7 @@ import { createServerClient as createSSRClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { Database } from './database.types';
-import { getPublicSupabaseConfig } from './public-config';
+import { getPublicSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from './public-config';
 
 /**
  * Cookie-based Supabase client for server components and route handlers.
@@ -18,6 +18,7 @@ export async function createServerClient() {
     url,
     key,
     {
+      cookieOptions: SUPABASE_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return cookieStore.getAll();

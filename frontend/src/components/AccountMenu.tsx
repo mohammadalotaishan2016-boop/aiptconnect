@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "../lib/supabase/browser";
-import { clearClientCompanyCache } from "../lib/client-company-cache";
+import { endBrowserSession } from "../lib/auth/end-session";
+import { loginPathFor } from "../lib/auth/role-routing";
 
 type AccountMenuProps = {
   name: string;
@@ -34,6 +34,7 @@ export default function AccountMenu({
   signOutLabel = "Sign out",
 }: AccountMenuProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -45,12 +46,9 @@ export default function AccountMenu({
   }, []);
 
   const signOut = async () => {
-    const supabase = getSupabaseBrowserClient();
-    // Also ends a Laravel client session, if this login came through Laravel. Never blocks sign-out.
-    await fetch("/api/auth/laravel-logout", { method: "POST" }).catch(() => undefined);
-    clearClientCompanyCache();
-    if (supabase) await supabase.auth.signOut();
-    router.replace("/login");
+    // Shared sign-out (server cookies, caches, Supabase session), then this portal's own login page.
+    await endBrowserSession("global");
+    router.replace(loginPathFor(pathname));
   };
 
   return <div className={`account-menu ${className}`} ref={menu}>

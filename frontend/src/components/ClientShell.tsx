@@ -11,6 +11,8 @@ import type { DashboardLanguage } from './ClientDashboardLanguageSelector';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
 import { clearClientCompanyCache, readClientCompany, writeClientCompany } from '../lib/client-company-cache';
 import { LARAVEL_SESSION_ENDED } from '../lib/auth/laravel-session';
+import { CLIENT_ACCESS_HINT_KEY, endBrowserSession } from '../lib/auth/end-session';
+import { LOGIN_PATHS } from '../lib/auth/role-routing';
 
 const ClientAutoTranslator = dynamic(() => import('./ClientAutoTranslator'), { ssr: false });
 
@@ -65,7 +67,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const [email, setEmail] = useState('');
   const [userId, setUserId] = useState('');
   const [accessState, setAccessState] = useState<'checking' | 'allowed' | 'denied'>(() => {
-    if (typeof window !== 'undefined' && window.sessionStorage.getItem('aipt-client-access-ok') === '1') return 'allowed';
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem(CLIENT_ACCESS_HINT_KEY) === '1') return 'allowed';
     return 'checking';
   });
   const [language, setLanguage] = useState<DashboardLanguage>('en');
@@ -81,7 +83,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       if (cached) setCompanyName(cached);
     });
     void supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) { clearClientCompanyCache(); setCompanyName(''); router.replace('/login'); return; }
+      if (!data.user) { clearClientCompanyCache(); setCompanyName(''); router.replace(LOGIN_PATHS.client); return; }
       setName(data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Client');
       setEmail(data.user.email || '');
       setUserId(data.user.id);
@@ -94,23 +96,16 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       if (role !== 'client' || status !== 'active' || !profile?.client_id || !authenticatedEmail || linkedEmail !== authenticatedEmail) {
         setAccessState('denied');
         setCompanyName('');
-        clearClientCompanyCache();
-        window.sessionStorage.removeItem('aipt-client-access-ok');
-        await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
-        await supabase.auth.signOut();
-        window.sessionStorage.setItem('aipt-auth-message', 'This account is not approved or its registered client email is not correctly linked.');
-        router.replace('/login');
+        await endBrowserSession('global', 'This account is not approved or its registered client email is not correctly linked.');
+        router.replace(LOGIN_PATHS.client);
         return;
       }
-      window.sessionStorage.setItem('aipt-client-access-ok', '1');
+      window.sessionStorage.setItem(CLIENT_ACCESS_HINT_KEY, '1');
       setAccessState('allowed');
       if (await loadCompanyName(data.user.id, setCompanyName) === 'ended') {
         // Laravel token revoked/expired for a Laravel-login session: end the session (same as middleware expiry).
-        clearClientCompanyCache();
-        window.sessionStorage.removeItem('aipt-client-access-ok');
-        await fetch('/api/auth/laravel-logout', { method: 'POST' }).catch(() => undefined);
-        await supabase.auth.signOut({ scope: 'local' }); // this device only, same as middleware expiry
-        router.replace('/login?session_expired=1');
+        await endBrowserSession('local'); // this device only, same as middleware expiry
+        router.replace(`${LOGIN_PATHS.client}?session_expired=1`);
       }
     });
   }, [router]);

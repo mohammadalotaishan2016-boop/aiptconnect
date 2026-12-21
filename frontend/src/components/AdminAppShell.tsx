@@ -8,6 +8,8 @@ import AdminSidebar from './AdminSidebar';
 import dynamic from 'next/dynamic';
 import { getSupabaseBrowserClient, isFeeSyncActive } from '../lib/supabase/browser';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
+import { endBrowserSession } from '../lib/auth/end-session';
+import { loginPathFor } from '../lib/auth/role-routing';
 
 const ClientPortalShell = dynamic(() => import('./ClientPortalShell'), {
   loading: () => <section className="client-page client-page-loading" aria-busy="true"><span className="client-loading-spinner" aria-hidden="true" />Loading your dashboard…</section>,
@@ -98,9 +100,8 @@ export default function AdminAppShell({ children }: { children: ReactNode }) {
       if (idleFor >= idleLimit) {
         signedOut = true;
         window.clearInterval(timer);
-        await supabase.auth.signOut({ scope: 'global' }).catch(() => undefined);
-        window.sessionStorage.setItem('aipt-auth-message', 'You were logged out after 30 minutes of inactivity for your security.');
-        router.replace('/login');
+        await endBrowserSession('global', 'You were logged out after 30 minutes of inactivity for your security.');
+        router.replace(loginPathFor(pathname));
         return;
       }
       if (idleFor >= warningAt) {
