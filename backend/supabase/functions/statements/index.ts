@@ -1,14 +1,13 @@
 import { clientPermissionResponse, actionForRequest } from '../_shared/client-permissions.ts';
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle";
 import { getSignedUrl } from "https://esm.sh/@aws-sdk/s3-request-presigner@3.637.0?target=deno&bundle";
+// S3 is created only when a document action needs it, so DB-only routes work without the AWS secrets.
+import { bucket, documentStorageError, getS3 } from "../_shared/document-storage.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const allowed = new Set(["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "gif", "webp"]);
-const bucket = Deno.env.get("AWS_S3_BUCKET");
-const region = Deno.env.get("AWS_REGION");
-const s3 = new S3Client({ region: region!, credentials: { accessKeyId: Deno.env.get("AWS_ACCESS_KEY_ID")!, secretAccessKey: Deno.env.get("AWS_SECRET_ACCESS_KEY")! } });
 const select = "id,statement_date,client_id,description,document_key,document_name,document_size,document_type,approval_status,approved_at,payment_status,paid_at,paid_by,created_at,updated_at,client:clients(id,assigned_id,company_name,email)";
 
 async function auth(request: Request) {
@@ -57,8 +56,7 @@ Deno.serve(async (request) => {
       const statementId = url.pathname.split("/").filter(Boolean).at(-2);
       const { data: statement } = await db.from("statements").select("client_id,approval_status,document_key,document_name,document_type").eq("id", statementId ?? "").is("deleted_at", null).maybeSingle();
       if (!statement || !statement.document_key || (profile.role === "client" && (statement.client_id !== profile.client_id))) return json({ error: "Document not found." }, 404);
-      if (!bucket || !region) throw Error("Statement document storage is not configured.");
-      return json({ url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: statement.document_key, ResponseContentDisposition: `attachment; filename="${statement.document_name ?? "statement"}"`, ResponseContentType: statement.document_type ?? undefined }), { expiresIn: 300 }) });
+      return json({ url: await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: bucket, Key: statement.document_key, ResponseContentDisposition: `attachment; filename="${statement.document_name ?? "statement"}"`, ResponseContentType: statement.document_type ?? undefined }), { expiresIn: 300 }) });
     }
     if (profile.role === 'client' && request.method !== 'POST') { const own = await db.from('statements').select('client_id').eq('id', id).is('deleted_at',null).maybeSingle(); if (own.error) throw own.error; if (!own.data || own.data.client_id !== profile.client_id) return json({ error: 'Statement not found.' },404); }
     if (request.method === "POST") {
@@ -73,7 +71,7 @@ Deno.serve(async (request) => {
       let document: Record<string, unknown> = {};
       if (file instanceof File) {
         const extension = fileInfo(file);
-        if (!bucket || !region || !Deno.env.get("AWS_ACCESS_KEY_ID") || !Deno.env.get("AWS_SECRET_ACCESS_KEY")) throw Error("Statement document storage is not configured.");
+        const s3 = getS3();
         const key = `statements/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: new Uint8Array(await file.arrayBuffer()), ContentType: file.type || `application/${extension}` }));
         document = { document_key: key, document_name: file.name, document_size: file.size, document_type: file.type || extension };
@@ -99,9 +97,19 @@ Deno.serve(async (request) => {
       const { data: statement } = await db.from("statements").select("document_key").eq("id", id).is("deleted_at", null).maybeSingle();
       const { error: deleteError } = await db.from("statements").update({ deleted_at: new Date().toISOString() }).eq("id", id).is("deleted_at", null);
       if (deleteError) throw deleteError;
-      if (statement?.document_key && bucket) await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: statement.document_key }));
+      if (statement?.document_key) {
+        // Best effort, as before: without document storage the soft delete still stands.
+        const s3 = (() => { try { return getS3(); } catch { return null; } })();
+        if (s3) await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: statement.document_key }));
+      }
       return new Response(null, { status: 204, headers: cors });
     }
     return json({ error: "Method not allowed." }, 405);
-  } catch (cause) { return json({ error: cause instanceof Error ? cause.message : "Request failed." }, 400); }
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.startsWith("Document storage is not configured")) {
+      const { status, message } = documentStorageError(cause, "statements/");
+      return json({ error: message }, status);
+    }
+    return json({ error: cause instanceof Error ? cause.message : "Request failed." }, 400);
+  }
 });
