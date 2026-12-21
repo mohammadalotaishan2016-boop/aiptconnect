@@ -26,15 +26,16 @@ const toUpdate = (row: LaravelUpdate) => ({
 
 /**
  * GET /api/client/updates — published Laravel client-portal updates (read-only).
- * Client: the updates Laravel shows that client (sent to all clients or targeted at them), from client/me with the
- * client's own token; Laravel decides which client from the token, never from anything the browser sends.
- * Administrator (preview): the updates sent to ALL clients (data?source=portal_client_updates).
+ * Laravel login mode, client: the updates Laravel shows that client (sent to all or targeted at them), from
+ * client/me with the client's own token; Laravel decides which client from the token.
+ * Supabase client accounts (default) and administrators: the updates sent to ALL clients
+ * (data?source=portal_client_updates); Laravel offers targeted updates only through client/me.
  * Response: { data, available } where available=false means this Laravel server has no updates source yet.
  */
 export async function GET() {
   try {
     const viewer = await requireClientPageView('notifications');
-    if (viewer.role === 'client') {
+    if (viewer.role === 'client' && viewer.laravel) {
       const rows = Array.isArray(viewer.laravel.updates) ? (viewer.laravel.updates as LaravelUpdate[]) : [];
       return NextResponse.json({ data: rows.map(toUpdate), available: true }, { headers });
     }

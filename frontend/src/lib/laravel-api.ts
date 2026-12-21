@@ -178,6 +178,32 @@ export async function laravelSourceKeys(): Promise<Set<string>> {
   return keys;
 }
 
+/** Rows of Laravel sources read for many clients (filtered per client on the server), kept 60 s; weight = rows. */
+const sharedSourceRows = new BoundedTtlCache<string, unknown[]>(8, 500_000);
+const sharedSourceLoads = new Map<string, Promise<unknown[]>>();
+
+/**
+ * All rows of one Laravel source (GET /data?source=…), shared by every request for 60 s, with at most one Laravel
+ * call per source at a time. Server-only: callers must filter the rows to what the caller may see.
+ * Throws LaravelApiError like laravelGet.
+ */
+export async function laravelSourceRows(source: string): Promise<unknown[]> {
+  const cached = sharedSourceRows.get(source);
+  if (cached) return cached;
+  let load = sharedSourceLoads.get(source);
+  if (!load) {
+    load = laravelGet(source)
+      .then((body) => {
+        const rows = Array.isArray(body.data) ? body.data : [];
+        sharedSourceRows.set(source, rows, 60_000, Math.max(1, rows.length));
+        return rows;
+      })
+      .finally(() => sharedSourceLoads.delete(source));
+    sharedSourceLoads.set(source, load);
+  }
+  return load;
+}
+
 /** Lowercase usernames of all Laravel client portal accounts, kept 60 s (one entry; weight = number of names). */
 const portalUsernames = new BoundedTtlCache<'all', Set<string>>(1, 1_000_000);
 
