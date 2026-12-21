@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { fetchSupabaseFunction } from '../lib/supabase/browser';
+import ClientDashboardSkeleton from './ClientDashboardSkeleton';
 import { pageForClientPath, permissionPages, type ClientPermissions, type PermissionAction, type PermissionPage } from '../lib/client-permissions';
 const Context = createContext<ClientPermissions | null>(null);
 export function useClientPermissions(page?: PermissionPage) {
@@ -20,7 +21,7 @@ export default function ClientPermissionProvider({ children }: { children:ReactN
     void refresh(); window.addEventListener('focus',refresh); const timer = window.setInterval(refresh,30000);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus',refresh); };
   },[pathname,retry,router]);
-  if (!permissions) return <section className="client-page" aria-busy={!error}><p role={error ? 'alert' : 'status'}>{error || 'Checking client permissions...'}</p>{error && <button onClick={() => setRetry(value => value+1)}>Retry</button>}</section>;
+  if (!permissions) return error ? <section className="client-page" aria-busy={false}><p role="alert">{error}</p><button onClick={() => setRetry(value => value+1)}>Retry</button></section> : <ClientDashboardSkeleton />;
   const page = pageForClientPath(pathname);
   const blocked = permissionPages.filter(item => !permissions[item.key]?.view).map(item => `.client-app-shell a[href="/client-dashboard${item.key === 'dashboard' ? '' : '/' + item.key}"]`);
   if (!permissions.fees?.view) blocked.push('.client-app-shell a[href="/client-dashboard/schedule-of-fees"]');

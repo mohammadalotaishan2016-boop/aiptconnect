@@ -21,7 +21,8 @@
  */
 
 .client-app-shell,
-.auth-centered {
+.auth-centered,
+.client-dashboard-skeleton {
   /* Tokens (also used by the sign-in pages, T116b, see auth-centered.css) */
   --client-primary: #8466e7;
   --client-primary-hover: #7556d9;

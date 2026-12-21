@@ -158,7 +158,26 @@
 @media(max-width:1100px){.client-home-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:820px){.client-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 @media(max-width:520px){.client-home{padding:12px 10px 20px}.client-home-grid{grid-template-columns:1fr;gap:10px}.client-home-card-wrap{min-height:220px}.client-home-card{min-height:86px}}
-.client-page-loading{display:flex;min-height:180px;align-items:center;justify-content:center;gap:12px;color:#496a76}.client-loading-spinner{width:20px;height:20px;border:2px solid var(--client-primary-border,#cce8ee);border-top-color:var(--client-primary,#08a5bd);border-radius:50%;animation:client-loading-spin .8s linear infinite}@keyframes client-loading-spin{to{transform:rotate(360deg)}}
+/* Loading skeleton shaped like the dashboard (src/components/ClientDashboardSkeleton.tsx); sizes and breakpoints follow .client-home-header and .client-home-grid above. */
+/* section.… outranks the shared token rule in client-theme.css, which sets background: var(--client-surface). */
+section.client-dashboard-skeleton{display:flex;min-height:100vh;flex-direction:column;background:var(--client-primary)}
+.client-dashboard-skeleton-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.client-dashboard-skeleton-header{display:flex;min-height:96px;align-items:center;gap:24px;padding:16px clamp(20px,3vw,42px)}
+.client-dashboard-skeleton-header>span,.client-dashboard-skeleton-header .is-welcome>span,.client-dashboard-skeleton-card{display:block;background:linear-gradient(90deg,var(--client-primary-soft) 25%,var(--client-primary-border) 50%,var(--client-primary-soft) 75%);background-size:200% 100%;animation:client-dashboard-shimmer 1.2s linear infinite}
+.client-dashboard-skeleton-header .is-logo{width:146px;height:50px;border-radius:999px}
+.client-dashboard-skeleton-header .is-welcome{display:grid;gap:8px;margin-right:auto;background:none;animation:none}
+.client-dashboard-skeleton-header .is-welcome>span{width:70px;height:12px;border-radius:4px}
+.client-dashboard-skeleton-header .is-welcome>span+span{width:150px;height:20px}
+.client-dashboard-skeleton-header .is-pill{width:160px;height:46px;border-radius:999px}
+.client-dashboard-skeleton-header .is-avatar{width:40px;height:40px;border-radius:50%}
+.client-dashboard-skeleton-panel{display:grid;flex:1;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;align-content:start;margin:0 clamp(12px,2vw,24px) 16px clamp(56px,6vw,72px);padding:24px 32px;border-radius:14px;background:var(--client-surface)}
+.client-dashboard-skeleton-card{min-height:270px;border-radius:14px}
+@keyframes client-dashboard-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media(max-width:1100px){.client-dashboard-skeleton-header{gap:18px}.client-dashboard-skeleton-panel{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:820px){.client-dashboard-skeleton-panel{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}}
+@media(max-width:650px){.client-dashboard-skeleton-header{min-height:0;flex-wrap:wrap;gap:12px;padding:14px 16px}.client-dashboard-skeleton-header .is-logo{width:120px;height:42px}.client-dashboard-skeleton-header .is-pill{display:none}.client-dashboard-skeleton-panel{margin:0 10px 12px;padding:16px}}
+@media(max-width:520px){.client-dashboard-skeleton-panel{grid-template-columns:1fr;gap:14px}.client-dashboard-skeleton-card{min-height:220px}}
+@media(prefers-reduced-motion:reduce){.client-dashboard-skeleton-header>span,.client-dashboard-skeleton-header .is-welcome>span,.client-dashboard-skeleton-card{animation:none}}
 
 /* T116a: dashboard home sits in a rounded light panel with a lavender edge (dashboard_purple.png). */
 .client-home-content:has(>.client-home){margin:0 16px 0 0;border-radius:14px}

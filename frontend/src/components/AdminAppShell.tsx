@@ -10,9 +10,10 @@ import { getSupabaseBrowserClient, isFeeSyncActive } from '../lib/supabase/brows
 import DeviceApprovalBanner from './DeviceApprovalBanner';
 import { endBrowserSession } from '../lib/auth/end-session';
 import { loginPathFor } from '../lib/auth/role-routing';
+import ClientDashboardSkeleton from './ClientDashboardSkeleton';
 
 const ClientPortalShell = dynamic(() => import('./ClientPortalShell'), {
-  loading: () => <section className="client-page client-page-loading" aria-busy="true"><span className="client-loading-spinner" aria-hidden="true" />Loading your dashboard…</section>,
+  loading: () => <ClientDashboardSkeleton />,
 });
 
 const adminRoutes = new Set([
