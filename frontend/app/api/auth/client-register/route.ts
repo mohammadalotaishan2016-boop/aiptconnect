@@ -35,9 +35,22 @@ const schema = z.object({
   applicantAddress: text('Enter the applicant address.').min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
   representativeName: text('Enter the legal representative name.').min(1, 'Enter the legal representative name.').max(255, 'Must be at most 255 characters.'),
   representativeTitle: text('Enter the legal representative title.').min(1, 'Enter the legal representative title.').max(255, 'Must be at most 255 characters.'),
-})
-  .refine((value) => value.password === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' })
-  .refine((value) => !passwordContainsPersonalInfo(value.password, value.contactPerson, value.email), { path: ['password'], message: PERSONAL_INFO_MESSAGE });
+});
+
+/**
+ * Cross-field password checks, run on the raw input even when other fields fail (Zod skips object-level refinements
+ * while any field is invalid), so one response lists every problem.
+ */
+function passwordFieldErrors(raw: Record<string, unknown>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const { password, confirmPassword, contactPerson, email } = raw;
+  if (typeof password !== 'string') return errors;
+  if (typeof confirmPassword === 'string' && confirmPassword !== password) errors.confirmPassword = 'Passwords do not match.';
+  if (passwordContainsPersonalInfo(password, typeof contactPerson === 'string' ? contactPerson : '', typeof email === 'string' ? email : '')) {
+    errors.password = PERSONAL_INFO_MESSAGE;
+  }
+  return errors;
+}
 
 /** Laravel field -> register form field (so errors show under the right input). */
 const FORM_FIELD: Record<string, string> = {
@@ -60,13 +73,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
   }
 
-  const parsed = schema.safeParse(body.value);
+  // A body that is not a JSON object (null, an array, a string) is treated as empty, so every field gets its own message.
+  const raw: Record<string, unknown> = body.value && typeof body.value === 'object' && !Array.isArray(body.value)
+    ? body.value as Record<string, unknown>
+    : {};
+  const parsed = schema.safeParse(raw);
+  const fields: Record<string, string> = {};
   if (!parsed.success) {
-    const fields: Record<string, string> = {};
     for (const issue of parsed.error.issues) {
       const key = String(issue.path[0] === 'phone' ? 'localPhone' : issue.path[0]);
       fields[key] ??= issue.message;
     }
+  }
+  for (const [key, message] of Object.entries(passwordFieldErrors(raw))) fields[key] ??= message;
+  if (!parsed.success || Object.keys(fields).length) {
     return NextResponse.json({ code: 'validation_error', error: 'Please check the highlighted fields.', fields }, { status: 422 });
   }
   const input = parsed.data;

@@ -10,7 +10,7 @@
 .auth-centered :is(.login-form,.otp-form) :is(header p,header b){margin:0;color:var(--client-text);font-size:15px;opacity:.75}
 .auth-centered :is(.login-form,.otp-form) label{color:var(--client-text);font-size:14px;font-weight:700}
 .auth-centered .login-form>label{display:block;margin:0 0 8px}
-.auth-centered label em{color:var(--client-error);font-style:normal}
+.auth-centered label em{color:var(--client-text);font-style:normal}
 .auth-centered .field{box-sizing:border-box;display:flex;min-height:46px;align-items:center;gap:10px;margin:0 0 20px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface)}
 .auth-centered .field:focus-within{border-color:var(--client-primary);box-shadow:0 0 0 3px var(--client-primary-focus)}
 .auth-centered .field.invalid{margin-bottom:10px;border-color:var(--client-error);background:var(--client-error-soft)}
@@ -34,7 +34,7 @@
 .auth-centered .primary-button:disabled{opacity:.65;cursor:wait}
 .auth-centered :is(a,button,input,select,textarea):focus-visible{outline:2px solid var(--client-primary-active);outline-offset:2px}
 .auth-centered .trouble{margin:16px 0 0;color:var(--client-text);font-size:14px;text-align:center}
-.auth-centered .trouble.login-success{color:var(--client-primary-active)}
+.auth-centered .trouble.login-success{color:var(--client-text);font-weight:700}
 .auth-centered :is(.auth-link,.access){margin:22px 0 0;color:var(--client-text);font-size:15px;text-align:center}
 .auth-centered .otp-boxes{gap:10px;margin-bottom:24px}
 .auth-centered .otp-boxes input{border:1px solid var(--client-primary-border);border-radius:8px;color:var(--client-text);font:700 22px var(--client-font)}
@@ -51,6 +51,15 @@
 .auth-centered .picker-trigger{color:var(--client-text);font:15px var(--client-font)}
 .auth-centered :is(.picker-country-name,.picker-placeholder,.picker-search,.picker-option){font:15px var(--client-font)}
 .auth-centered .picker-country-name{color:var(--client-text)}
+/* Text is black (design rule: black/white font colours). State is shown by the red outline, the "!" badge and the
+   filled check circle, not by text colour. */
+.auth-centered :is(.picker-code,.picker-name,.picker-search,.picker-option),
+.auth-centered .picker-option.selected :is(.picker-code,.picker-name){color:var(--client-text)}
+.auth-centered .address-help{color:var(--client-text);font:12px var(--client-font)}
+.auth-centered .password-rules,.auth-centered .password-rules li.pass{color:var(--client-text)}
+.auth-centered .validation,.auth-centered .validation :is(strong,small){color:var(--client-text)}
+.auth-centered .validation strong{font-weight:700}
+.auth-centered .validation>b{background:var(--client-error);color:var(--client-on-primary)}
 .auth-centered .picker-trigger:focus-visible{outline:2px solid var(--client-primary-active)}
 .auth-centered .password-rules li::before{content:'\2713'}
 .auth-centered .password-rules li.pass::before{background:var(--client-primary)}

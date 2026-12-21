@@ -1818,3 +1818,13 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 - F6: tokens `--client-error`, `--client-error-soft` (`client-theme.css`); `auth-centered.css` uses them (asterisk, invalid outline/background, icon); `.auth-centered .field-error` black Times New Roman (login page does not use `.field-error`, unaffected).
 **Tests:** Laravel `ExternalClientPortalAuthTest` 22 passed (158 assertions; new: password with name/email/local part → 422, short parts allowed); `tsc` 0; browser + server verification on localhost:3002 all PASS; `/login` and `/register`: no console/page errors, no failed requests (the "error" seen was the half-edited page when the previous session was cut off).
 **Cleanup (user approved):** QA rows 44, 45 and verification rows 46–49 deleted (guarded; no linked rows). Dev DB: 4 portal clients (35–38), 12 api_integrations.
+
+## QA retest + fixes N1–N3 and text colours (2026-12-21, user: fix all, delete test rows, no other Laravel change)
+**Retest (qa-tester):** F1–F6 all fixed, no regressions; Laravel 22/22, tsc 0. New low items N1–N3; colours outside black/white on the client auth pages.
+**Fixed (Next.js only; Laravel untouched this round):**
+- N1 `api/auth/client-register/route.ts`: a body that is not a JSON object (null, array, string) is treated as empty → friendly message per field (no `"undefined"` key).
+- N2 same file: password checks (confirmation, name/email) run on the raw input even when other fields fail (`passwordFieldErrors`; Zod skips object refinements while fields fail), so one response lists every problem.
+- N3 `register/page.tsx`: picker search boxes stop the input event, so typing a search no longer clears the Country/Phone error (it clears when a value is chosen).
+- Colours `auth-centered.css` (client sign-in pages only): required "*", help text, password checklist (pass shown by the filled check circle), picker text, login validation text and the post-registration message are black Times New Roman (`--client-text`); the "!" badge uses `--client-error`. Links stay the brand colour (site-wide).
+- "Error on /login and /register": none found — both pages load with no console/page errors and no failed requests; login empty submit shows its messages.
+**Verified (localhost:3002):** N1 → 422 friendly fields; N2 → contactPerson + password errors together; N3 → error stays while searching, clears after choosing; all text black; valid registration 201 → /login. **Cleanup (approved):** QA rows 50–52 and verification row 53 deleted; dev DB 4 clients (35–38), 12 api_integrations.

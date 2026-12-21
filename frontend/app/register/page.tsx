@@ -98,6 +98,7 @@ function DialCodePicker({ value, onChange }: { value: string; onChange: (code: s
             placeholder="Search…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onInput={(e) => e.stopPropagation()}
             autoFocus
           />
           <div className="picker-list">
@@ -169,6 +170,7 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (iso2: st
             placeholder="Search country…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onInput={(e) => e.stopPropagation()}
             autoFocus
           />
           <div className="picker-list">
