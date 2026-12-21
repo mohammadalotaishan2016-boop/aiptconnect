@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { usePathname, useRouter } from 'next/navigation';
 import { fetchSupabaseFunction } from '../lib/supabase/browser';
 import ClientDashboardSkeleton from './ClientDashboardSkeleton';
+import { endBrowserSession } from '../lib/auth/end-session';
+import { loginPathFor } from '../lib/auth/role-routing';
 import { pageForClientPath, permissionPages, type ClientPermissions, type PermissionAction, type PermissionPage } from '../lib/client-permissions';
 const Context = createContext<ClientPermissions | null>(null);
 export function useClientPermissions(page?: PermissionPage) {
@@ -11,7 +13,7 @@ export function useClientPermissions(page?: PermissionPage) {
 }
 export default function ClientPermissionProvider({ children }: { children:ReactNode }) {
   const pathname = usePathname(); const router = useRouter();
-  const [permissions,setPermissions] = useState<ClientPermissions | null>(null), [error,setError] = useState(''), [retry,setRetry] = useState(0);
+  const [permissions,setPermissions] = useState<ClientPermissions | null>(null), [error,setError] = useState(''), [retry,setRetry] = useState(0), [signingOut,setSigningOut] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const refresh = async () => {
@@ -21,7 +23,9 @@ export default function ClientPermissionProvider({ children }: { children:ReactN
     void refresh(); window.addEventListener('focus',refresh); const timer = window.setInterval(refresh,30000);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus',refresh); };
   },[pathname,retry,router]);
-  if (!permissions) return error ? <section className="client-page" aria-busy={false}><p role="alert">{error}</p><button onClick={() => setRetry(value => value+1)}>Retry</button></section> : <ClientDashboardSkeleton />;
+  if (!permissions) return <ClientDashboardSkeleton error={error} busy={signingOut}
+    onRetry={() => { setError(''); setRetry(value => value+1); }}
+    onSignOut={async () => { setSigningOut(true); await endBrowserSession('global'); router.replace(loginPathFor(pathname)); }} />;
   const page = pageForClientPath(pathname);
   const blocked = permissionPages.filter(item => !permissions[item.key]?.view).map(item => `.client-app-shell a[href="/client-dashboard${item.key === 'dashboard' ? '' : '/' + item.key}"]`);
   if (!permissions.fees?.view) blocked.push('.client-app-shell a[href="/client-dashboard/schedule-of-fees"]');

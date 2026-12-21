@@ -1,6 +1,11 @@
 # L4a: Laravel Client Portal login + company name in the client Welcome
 
-Status: spec validated against the repo (2026-12-16). Not approved. No code written for L4a.
+**Current status (2026-12-21): implemented and tested locally, committed, NOT pushed or deployed. Laravel client
+login is now OFF by default:** since Dual login T05/T06 (user decision 2026-12-21) clients sign in with their
+Supabase account (email only). The L4a Laravel login stays in the code behind server env
+`CLIENT_LOGIN_AUTHORITY=laravel`. Summary, gap status and test results: section 12. Sections 1-11 are kept as history.
+
+History: spec validated against the repo (2026-12-16). Not approved. No code written for L4a.
 Update 2026-12-17: the Welcome company name was implemented on 2026-12-16 after approval (commits `d1a3485`,
 `be1bcdc`, `1809962`; see PROGRESS). The Laravel client auth audit (register / login / forgot / reset) is in
 section 11. It is documentation only, and no Laravel fixes are approved yet.
@@ -357,3 +362,72 @@ Still open after this step:
 - Production: the new migration must be run there before or with the deploy of `ce022f98e`. Without the table,
   forgot still answers 200 but sends no email (the error is only logged), and reset returns 500. This needs separate
   approval.
+
+## 12. Status update (2026-12-21)
+Source: `docs/PROGRESS.md` (L4a, L4b and Dual login T01-T08 sections). Everything below is local only: nothing is
+pushed, deployed or applied to a remote Supabase project.
+
+### 12.1 What was built (Next.js, branch `task/l4a-user-account-integration`)
+- Welcome company name (G1), 2026-12-16: `ClientShell.tsx` reads `company_name` from `/api/client/laravel-profile`,
+  cached per user in sessionStorage, never blocks.
+- Username login (C1) and "Client portal sign-in is temporarily unavailable" message (C2), commit `0764b18`.
+- Client register + forgot/reset password through Laravel; F1/F2 enumeration fixes (same answer for every account type).
+- Hybrid login routing (Phase 2): the server picks ONE system before any password check (`resolveLoginAuthority`);
+  staff → Supabase only, clients → Laravel only, no fallback; login CSRF guard; client data from Laravel `client/me`;
+  External Integration card; staff-page guard (`use_staff_pages`).
+- Laravel hardening (D:\AIPT, `eb67da9b4`) + Next.js signature version 2 and visitor IP; opt-in `TRUSTED_PROXY_HOPS`.
+  Next.js commits `41ef8d7`, `6e5b5b7`, `ecdf3d9`.
+- L4b (branch `task/l4b-admin-username-login`, `b1b73e8`, `bcbf9e4`): staff log in with username or email
+  (`profiles.username`, staff only) + one-off first-administrator username step.
+
+### 12.2 What changed after L4a (Dual login T01-T08, branches `task/t02-…` to `task/t08-sessions-logout`)
+- T01/T05: the current Laravel (`D:\AIPT` branch `laravel11`) has no working client login API (`clientLogin`, `clientMe`,
+  `clientLogout` and the `portal_clients` source are missing; the 8 `/client/*` routes exist only in an uncommitted
+  `routes/api.php` diff). The L4a Laravel commits `ce022f98e` / `eb67da9b4` are on other `D:\AIPT` branches.
+- Decision (user, 2026-12-21, Option 1): clients sign in with their Supabase account (administrator invite). This
+  replaces the 2026-12-17 decision "all clients are Laravel portal clients".
+- T02: separate `/login-admin` for staff; `/login` for clients. T04: signature version 1 is the default again
+  (`LARAVEL_SIGNATURE_VERSION=2` only against a v2 Laravel); the Overview card falls back to `GET /clients` records.
+- T06: `CLIENT_LOGIN_AUTHORITY` switch ('supabase' default | 'laravel'). On `/login` a username gets 400 "Client
+  accounts sign in with their email address." (client profiles have no username).
+- T07: client data from the permitted Laravel GET endpoints, limited to the Laravel client(s) an administrator linked
+  to the company (`client_laravel_links`); company name from that link.
+- T08: one session per browser, each portal signs out to its own login page.
+
+### 12.3 Gap status (section 4.3)
+| Gap | Status |
+|---|---|
+| G1 Welcome company name | Done (Laravel `client/me`); in Supabase mode from the linked Laravel client (T07). |
+| G2 Username login | Done for Laravel mode (C1) and for staff (L4b). Supabase client mode: email only (T06). |
+| G3 "Laravel unavailable" message | Done (C2, `laravel_unavailable`, 503). |
+| G4 Email OTP / Passkey on `/login` | Not changed by L4a. Q4 still open. |
+| G5 Company to tenant mapping | Done by administrator links (`client_laravel_links`, T07). |
+| G6 Valid-login end-to-end tests | Done (12.4). |
+| G7 Speed of `client/me` | Mitigated: shared 60 s server cache per Laravel source (T07). |
+
+### 12.4 Acceptance tests (section 7), latest local results
+| # | Test | Result |
+|---|---|---|
+| 1-2 | Valid client login → `/client-dashboard` | PASS. Laravel mode (L4b branch, 2026-12-20): `client@example.com` and `democlient` → 200, 11/11. Supabase mode (T08 branch, 2026-12-21): `client@example.com` → 200, real browser 7/7. |
+| 3 | Company name in Welcome | PASS (T07 live 24/24: two companies each see only their own name). |
+| 4 | Refresh keeps the session | PASS (T03 refreshes + expired access token renewed; T06). |
+| 5 | Invalid credentials rejected | PASS (generic 401 "The email, username or password is incorrect."). |
+| 6 | No access without a session | PASS (T08: client pages → `/login`, staff pages → `/login-admin`, APIs 401). |
+| 7 | Client isolation | PASS (Laravel A/B 24/24; T07 links + RLS). |
+| 8 | Administrator login still works | PASS (T02, `/login-admin`, email or username). |
+| 9 | Email OTP / Passkey | Not tested (Q4 open). |
+| 10 | Existing Laravel integrations | PASS locally (T04 External Integration 17/18 + retry; one transient local 503). |
+
+Live app (https://main.d3b61jf52kyhu2.amplifyapp.com), checked 2026-12-20: the Laravel demo client cannot log in
+(401, old message "The email address or password is incorrect."). Expected: live still runs pre-L4a code.
+
+### 12.5 Still open
+- Q1 (Welcome fallback) and Q4 (Email OTP / Passkey) from section 10.
+- Push, staging test and deploy (each needs approval). With signature v1 as default (T04), the old
+  "Laravel first" deploy order no longer applies; migrations `202612200001/2` before the `users` Edge Function.
+- Production Laravel not checked (client login API, `trade_mark_tickets.trademark_brief`, migrations, APP_DEBUG).
+- `laravelPortalUsernameTaken` (L4b) uses `portal_clients`, so saving a staff username fails closed against the
+  current Laravel (T04 open item a).
+- Rotate `LARAVEL_API_PRIVATE_KEY` and the SMTP password in `.env.testing` history; `PortalClientSeeder` must not
+  run in production; Laravel `throttle:60,1` per caller IP is a capacity risk for 100,000 users.
+- Measure `x-forwarded-for` on staging, then set `TRUSTED_PROXY_HOPS` in Amplify.

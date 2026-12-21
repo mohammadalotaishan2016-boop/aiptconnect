@@ -182,3 +182,9 @@ section.client-dashboard-skeleton{display:flex;min-height:100vh;flex-direction:c
 /* T116a: dashboard home sits in a rounded light panel with a lavender edge (dashboard_purple.png). */
 .client-home-content:has(>.client-home){margin:0 16px 0 0;border-radius:14px}
 @media(max-width:650px){.client-home-content:has(>.client-home){margin-right:8px}}
+.client-dashboard-skeleton.is-error .client-dashboard-skeleton-header>span,.client-dashboard-skeleton.is-error .client-dashboard-skeleton-header .is-welcome>span{animation:none}
+.client-dashboard-skeleton-message{grid-column:1/-1;display:grid;justify-items:center;gap:16px;width:min(480px,100%);margin:48px auto;text-align:center;color:var(--client-text)}
+.client-dashboard-skeleton-message h1{margin:0;font-size:22px}
+.client-dashboard-skeleton-message .client-error{width:100%;margin:0;box-sizing:border-box}
+.client-dashboard-skeleton-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+@media(max-width:520px){.client-dashboard-skeleton-message{margin:24px auto}.client-dashboard-skeleton-actions>button{flex:1 1 100%}}

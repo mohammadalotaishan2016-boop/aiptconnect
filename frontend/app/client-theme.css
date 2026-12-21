@@ -64,7 +64,7 @@
   background: var(--client-surface);
 }
 
-.client-app-shell :is(input, select, textarea, button, table, th, td, label, h1, h2, h3, h4, p, small, span, a) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(input, select, textarea, button, table, th, td, label, h1, h2, h3, h4, p, small, span, a) {
   font-family: var(--client-font);
 }
 
@@ -161,7 +161,7 @@
 }
 
 /* Buttons */
-.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -178,16 +178,16 @@
   cursor: pointer;
 }
 
-.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):hover:not(:disabled) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):hover:not(:disabled) {
   border-color: var(--client-primary-hover);
   background: var(--client-primary-hover);
 }
 
-.client-app-shell :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):active:not(:disabled) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .reference-primary, .requirements-primary, .modal-primary):active:not(:disabled) {
   background: var(--client-primary-active);
 }
 
-.client-app-shell :is(.client-secondary, .requirements-secondary) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-secondary, .requirements-secondary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -204,16 +204,16 @@
   cursor: pointer;
 }
 
-.client-app-shell :is(.client-secondary, .requirements-secondary):hover:not(:disabled) {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-secondary, .requirements-secondary):hover:not(:disabled) {
   background: var(--client-primary-soft);
 }
 
-.client-app-shell :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary):disabled {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary):disabled {
   opacity: .55;
   cursor: not-allowed;
 }
 
-.client-app-shell :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary) svg {
+:is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .client-secondary, .reference-primary, .requirements-primary, .requirements-secondary, .modal-primary) svg {
   color: currentColor;
 }
 
@@ -341,7 +341,7 @@
     flex: 1 1 100%;
   }
 
-  .client-app-shell :is(.client-primary, .client-secondary) {
+  :is(.client-app-shell, .client-dashboard-skeleton) :is(.client-primary, .client-secondary) {
     min-height: 38px;
   }
 }
