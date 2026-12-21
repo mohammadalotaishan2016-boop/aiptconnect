@@ -32,6 +32,8 @@
   --client-primary-focus: rgb(132 102 231 / 24%);
   --client-shadow: rgba(76, 52, 160, .12);
   --client-text: #000000;
+  --client-error: #e8261b;
+  --client-error-soft: #fff5f5;
   --client-on-primary: #ffffff;
   --client-surface: #ffffff;
   --client-page-bg: #f8f7fd;

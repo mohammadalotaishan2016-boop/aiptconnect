@@ -4,7 +4,13 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { laravelClientRegister } from '../../../../src/lib/laravel-api';
 import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../../../src/lib/auth/portal-username';
-import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/auth/password-rules';
+import {
+  isStrongPassword, PASSWORD_RULES_MESSAGE, passwordContainsPersonalInfo, PERSONAL_INFO_MESSAGE,
+} from '../../../../src/lib/auth/password-rules';
+import { readJsonBody } from '../../../../src/lib/read-json-body';
+
+/** Largest accepted request body (bytes actually received, not only the Content-Length header). */
+const MAX_BODY_BYTES = 8192;
 
 const ROUTE = '/api/auth/client-register';
 
@@ -17,18 +23,21 @@ const schema = z.object({
   email: text('Enter a valid email address.').toLowerCase().max(255, 'Email must be at most 255 characters.').regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
   password: z.string({ message: 'Create a password.' }).max(255, 'Password must be at most 255 characters.').refine(isStrongPassword, PASSWORD_RULES_MESSAGE),
   confirmPassword: z.string({ message: 'Re-enter your password.' }),
-  contactPerson: text('Enter the contact person.').min(2, 'Enter at least 2 characters.').max(255, 'Must be at most 255 characters.'),
+  contactPerson: text('Enter at least 2 characters.').min(2, 'Enter at least 2 characters.').max(255, 'Must be at most 255 characters.'),
   companyName: text('Company name is required.').min(1, 'Company name is required.').max(255, 'Company name must be at most 255 characters.'),
   phone: text('Enter a valid phone number.').regex(/^\+[1-9]\d{6,14}$/, 'Enter a valid phone number.'),
   country: text('Select a country.').min(1, 'Select a country.').max(100, 'Country must be at most 100 characters.'),
-  city: text('City must be text.').max(100, 'City must be at most 100 characters.').optional().default(''),
+  // Optional: missing or null is saved as empty (Laravel stores NULL).
+  city: z.preprocess((value) => value ?? '', text('City must be text.').max(100, 'City must be at most 100 characters.')),
   address: text('Enter your address.').min(1, 'Enter your address.').max(500, 'Address must be at most 500 characters.'),
   language: z.enum(['en', 'ar'], { message: 'Select a language.' }),
   applicantName: text('Enter the applicant name.').min(1, 'Enter the applicant name.').max(500, 'Applicant name must be at most 500 characters.'),
   applicantAddress: text('Enter the applicant address.').min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
   representativeName: text('Enter the legal representative name.').min(1, 'Enter the legal representative name.').max(255, 'Must be at most 255 characters.'),
   representativeTitle: text('Enter the legal representative title.').min(1, 'Enter the legal representative title.').max(255, 'Must be at most 255 characters.'),
-}).refine((value) => value.password === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' });
+})
+  .refine((value) => value.password === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' })
+  .refine((value) => !passwordContainsPersonalInfo(value.password, value.contactPerson, value.email), { path: ['password'], message: PERSONAL_INFO_MESSAGE });
 
 /** Laravel field -> register form field (so errors show under the right input). */
 const FORM_FIELD: Record<string, string> = {
@@ -46,11 +55,12 @@ export async function POST(req: NextRequest) {
   const log = createLogger({ requestId: getRequestId(req), route: ROUTE });
   const { limited, retryAfter } = strictLimiter.check(`register:${getClientIp(req)}`);
   if (limited) return rateLimitResponse(retryAfter);
-  if (Number(req.headers.get('content-length') ?? 0) > 8192) {
+  const body = await readJsonBody(req, MAX_BODY_BYTES);
+  if (body.tooLarge) {
     return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
   }
 
-  const parsed = schema.safeParse(await req.json().catch(() => ({})));
+  const parsed = schema.safeParse(body.value);
   if (!parsed.success) {
     const fields: Record<string, string> = {};
     for (const issue of parsed.error.issues) {

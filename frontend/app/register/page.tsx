@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { COUNTRIES, countryFlag } from '../../src/lib/countries';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../src/lib/auth/portal-username';
+import { passwordContainsPersonalInfo } from '../../src/lib/auth/password-rules';
 
 const REGISTERED_MESSAGE =
   'Registration Successful — Your account has been created and is currently awaiting administrator approval. Please allow up to 24 hours for review.';
@@ -252,6 +253,7 @@ export default function RegisterPage() {
   // Auto-sync dial code when country changes (unless user has manually picked a dial code)
   const handleCountryChange = (iso2: string) => {
     setCountryIso2(iso2);
+    clearErrors('country');
     if (!dialManuallySet) {
       const c = COUNTRIES.find((x) => x.iso2 === iso2);
       if (c) setDialCode(c.dialCode);
@@ -261,6 +263,23 @@ export default function RegisterPage() {
   const handleDialCodeChange = (code: string) => {
     setDialCode(code);
     setDialManuallySet(true);
+    clearErrors('localPhone');
+  };
+
+  /** Removes the errors of a field the user is editing (the rest stay until the next submit). */
+  const clearErrors = (...keys: string[]) => {
+    setFieldErrors((prev) => {
+      if (!keys.some((key) => key in prev)) return prev;
+      const next = { ...prev };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  };
+
+  /** Form-level input listener: clears the errors named in the edited control's closest `data-error-key` (comma list). */
+  const clearEditedField = (event: FormEvent<HTMLFormElement>) => {
+    const keys = (event.target as HTMLElement).closest('[data-error-key]')?.getAttribute('data-error-key');
+    if (keys) clearErrors(...keys.split(','));
   };
 
   // Password strength
@@ -268,10 +287,7 @@ export default function RegisterPage() {
     () => [
       password.length >= 8,
       /[a-zA-Z]/.test(password) && /\d/.test(password) && /[^a-zA-Z\d]/.test(password),
-      Boolean(password) &&
-        Boolean(name.trim()) &&
-        !password.toLowerCase().includes(name.trim().toLowerCase()) &&
-        (!email.trim() || !password.toLowerCase().includes(email.trim().toLowerCase())),
+      Boolean(password) && !passwordContainsPersonalInfo(password, name, email),
     ],
     [name, email, password]
   );
@@ -339,7 +355,8 @@ export default function RegisterPage() {
     setFieldErrors({});
 
     // Build E.164 phone from dial code + local digits
-    const rawLocal = localPhone.trim().replace(/[\s()\-]/g, '');
+    // Local trunk prefix: "0501234567" with +966 is +966501234567 (leading zeros are not part of E.164).
+    const rawLocal = localPhone.trim().replace(/[\s()\-]/g, '').replace(/^0+/, '');
     const e164Phone = dialCode + rawLocal;
 
     // Check every field in one pass so all problems show together.
@@ -485,7 +502,7 @@ export default function RegisterPage() {
   return (
     <main className="auth-page auth-centered register-page">
       <AuthCard>
-        <form className="login-form register-form" onSubmit={submit} noValidate>
+        <form className="login-form register-form" onSubmit={submit} onInput={clearEditedField} noValidate>
           <header>
             <h1>Create Your Account</h1>
             <p>Join AIP&T to manage your intellectual property with confidence.</p>
@@ -502,25 +519,25 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <Field label={kind === 'new_company' ? 'Contact Person' : 'Full Name'} error={fieldErrors.fullName ?? fieldErrors.contactPerson}>
+          <Field label={kind === 'new_company' ? 'Contact Person' : 'Full Name'} errorKey="fullName,contactPerson" error={fieldErrors.fullName ?? fieldErrors.contactPerson}>
             <input placeholder={kind === 'new_company' ? 'Enter the contact person’s full name' : 'Enter your full name'} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={255} required />
           </Field>
 
           {kind === 'new_company' && (
-            <Field label="Username" error={fieldErrors.username}>
+            <Field label="Username" errorKey="username" error={fieldErrors.username}>
               <input placeholder="Choose a username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={255} required />
             </Field>
           )}
 
-          <Field label="Company Name" error={fieldErrors.companyName}>
+          <Field label="Company Name" errorKey="companyName" error={fieldErrors.companyName}>
             <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} maxLength={255} required />
           </Field>
 
-          <Field label="Email Address" error={fieldErrors.email}>
+          <Field label="Email Address" errorKey="email" error={fieldErrors.email}>
             <input type="email" placeholder="you@company.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={kind === 'existing_company' && Boolean(verified)} maxLength={255} required />
           </Field>
 
-          <label className="register-field">
+          <label className="register-field" data-error-key="localPhone">
             <span>Phone Number <em>*</em></span>
             <div className={`field phone-field${fieldErrors.localPhone ? ' invalid' : ''}`}>
               <DialCodePicker value={dialCode} onChange={handleDialCodeChange} />
@@ -536,7 +553,7 @@ export default function RegisterPage() {
             {fieldErrors.localPhone && <span className="field-error">{fieldErrors.localPhone}</span>}
           </label>
 
-          <label className="register-field">
+          <label className="register-field" data-error-key="country">
             <span>Country <em>*</em></span>
             <div className={`field${fieldErrors.country ? ' invalid' : ''}`}>
               <CountrySelect value={countryIso2} onChange={handleCountryChange} />
@@ -545,42 +562,42 @@ export default function RegisterPage() {
           </label>
 
           {kind === 'new_company' && (
-            <Field label="City" error={fieldErrors.city} required={false}>
+            <Field label="City" errorKey="city" error={fieldErrors.city} required={false}>
               <input placeholder="Enter your city" autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} maxLength={100} />
             </Field>
           )}
 
-          <Field label="Address" error={fieldErrors.address}>
+          <Field label="Address" errorKey="address" error={fieldErrors.address}>
             <textarea placeholder="Enter your full address (street, building, city, postal code)" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} maxLength={500} required />
           </Field>
           <small className="address-help">Include street, building, city and postal code.</small>
 
           {kind === 'new_company' && (
             <>
-              <Field label="Language" error={fieldErrors.language}>
+              <Field label="Language" errorKey="language" error={fieldErrors.language}>
                 <select value={language} onChange={(e) => setLanguage(e.target.value === 'ar' ? 'ar' : 'en')} required>
                   {LANGUAGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </Field>
 
               <small className="address-help">Power of Attorney: these details are saved once and used on every Power of Attorney.</small>
-              <Field label="Applicant Name" error={fieldErrors.applicantName}>
+              <Field label="Applicant Name" errorKey="applicantName" error={fieldErrors.applicantName}>
                 <input placeholder="Enter the applicant name" autoComplete="organization" value={applicantName} onChange={(e) => setApplicantName(e.target.value)} maxLength={500} required />
               </Field>
-              <Field label="Applicant Address" error={fieldErrors.applicantAddress}>
+              <Field label="Applicant Address" errorKey="applicantAddress" error={fieldErrors.applicantAddress}>
                 <textarea placeholder="Enter the applicant address" value={applicantAddress} onChange={(e) => setApplicantAddress(e.target.value)} rows={2} maxLength={2000} required />
               </Field>
-              <Field label="Legal Representative Name" error={fieldErrors.representativeName}>
+              <Field label="Legal Representative Name" errorKey="representativeName" error={fieldErrors.representativeName}>
                 <input placeholder="Enter the legal representative name" value={representativeName} onChange={(e) => setRepresentativeName(e.target.value)} maxLength={255} required />
               </Field>
-              <Field label="Title" error={fieldErrors.representativeTitle}>
+              <Field label="Title" errorKey="representativeTitle" error={fieldErrors.representativeTitle}>
                 <input placeholder="Director, Manager, …" autoComplete="organization-title" value={representativeTitle} onChange={(e) => setRepresentativeTitle(e.target.value)} maxLength={255} required />
               </Field>
             </>
           )}
 
           <label>Password <em>*</em></label>
-          <div className={`field${fieldErrors.password ? ' invalid' : ''}`}>
+          <div className={`field${fieldErrors.password ? ' invalid' : ''}`} data-error-key="password">
             <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
             <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
           </div>
@@ -592,7 +609,7 @@ export default function RegisterPage() {
           </ul>
 
           {kind === 'new_company' && (
-            <Field label="Confirm Password" error={fieldErrors.confirmPassword}>
+            <Field label="Confirm Password" errorKey="confirmPassword" error={fieldErrors.confirmPassword}>
               <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
             </Field>
           )}
@@ -623,9 +640,10 @@ export default function RegisterPage() {
   );
 }
 
-function Field({ label, children, error, required = true }: { label: string; children: ReactNode; error?: string; required?: boolean }) {
+/** `errorKey`: the fieldErrors key(s) (comma list) cleared when the user edits this field. */
+function Field({ label, children, error, errorKey, required = true }: { label: string; children: ReactNode; error?: string; errorKey: string; required?: boolean }) {
   return (
-    <label className="register-field">
+    <label className="register-field" data-error-key={errorKey}>
       <span>{label}{required && <> <em>*</em></>}</span>
       <div className={`field${error ? ' invalid' : ''}`}>{children}</div>
       {error && <span className="field-error">{error}</span>}

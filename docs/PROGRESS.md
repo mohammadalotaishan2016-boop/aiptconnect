@@ -1806,3 +1806,15 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 **Not fixed (needs a decision):** rate limit can be bypassed by sending any `X-Forwarded-For` while `TRUSTED_PROXY_HOPS` is unset (confirmed locally: 429 → 422 with a fake header); fix = measure the proxy hops on staging and set `TRUSTED_PROXY_HOPS` in Amplify (changing the default in code would put every visitor behind one shared limit). Registered Laravel clients still cannot sign in to the portal until an administrator invites them (Supabase login, T06). Locally all visitors share one rate-limit key (`register:unknown`).
 
 **Cleanup (user approved, 2026-12-21):** QA test rows 41, 42, 43 deleted (each guarded by id + username + email; no linked access or log rows). Dev DB back to 4 portal clients (35-38), 12 api_integrations.
+
+## qa-tester findings F1–F6 fixed (2026-12-21, user: "ayusin mo lahat")
+**Defaults taken (user did not choose):** password must not contain the name, the full email, or the email part before "@" (parts < 3 characters ignored) — same rule in browser, Next server and Laravel; error colours become tokens, red outline/background kept, error TEXT black (CLAUDE.md black/white font rule).
+**Fixed:**
+- F1: shared `passwordContainsPersonalInfo` (`src/lib/auth/password-rules.ts`) used by `register/page.tsx` and `api/auth/client-register/route.ts` (422 "Password must not contain your name or email."); Laravel `clientRegister` closure rule + `passwordContainsPersonalInfo` helper.
+- F2: new `src/lib/read-json-body.ts` (`readJsonBody`, counts real bytes, stops past the cap); register route uses it (chunked 20 KB → 413).
+- F3: name rule no longer needs a name (password not red when only Contact Person is empty).
+- F4: leading zeros removed from the local phone number (0501234567 + +966 → +966501234567).
+- F5: errors clear as the field is edited (`data-error-key` + form `onInput`; pickers clear on select); same Contact Person message in browser and server; `city: null` accepted.
+- F6: tokens `--client-error`, `--client-error-soft` (`client-theme.css`); `auth-centered.css` uses them (asterisk, invalid outline/background, icon); `.auth-centered .field-error` black Times New Roman (login page does not use `.field-error`, unaffected).
+**Tests:** Laravel `ExternalClientPortalAuthTest` 22 passed (158 assertions; new: password with name/email/local part → 422, short parts allowed); `tsc` 0; browser + server verification on localhost:3002 all PASS; `/login` and `/register`: no console/page errors, no failed requests (the "error" seen was the half-edited page when the previous session was cut off).
+**Cleanup (user approved):** QA rows 44, 45 and verification rows 46–49 deleted (guarded; no linked rows). Dev DB: 4 portal clients (35–38), 12 api_integrations.

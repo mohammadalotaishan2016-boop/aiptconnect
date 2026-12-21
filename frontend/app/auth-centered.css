@@ -10,13 +10,14 @@
 .auth-centered :is(.login-form,.otp-form) :is(header p,header b){margin:0;color:var(--client-text);font-size:15px;opacity:.75}
 .auth-centered :is(.login-form,.otp-form) label{color:var(--client-text);font-size:14px;font-weight:700}
 .auth-centered .login-form>label{display:block;margin:0 0 8px}
-.auth-centered label em{color:#e8261b;font-style:normal}
+.auth-centered label em{color:var(--client-error);font-style:normal}
 .auth-centered .field{box-sizing:border-box;display:flex;min-height:46px;align-items:center;gap:10px;margin:0 0 20px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface)}
 .auth-centered .field:focus-within{border-color:var(--client-primary);box-shadow:0 0 0 3px var(--client-primary-focus)}
-.auth-centered .field.invalid{margin-bottom:10px;border-color:#e8261b;background:#fff5f5}
+.auth-centered .field.invalid{margin-bottom:10px;border-color:var(--client-error);background:var(--client-error-soft)}
+.auth-centered .field-error{color:var(--client-text);font:13px var(--client-font);margin:0 0 12px}
 .auth-centered .field-icon{display:grid;width:20px;flex:none;place-items:center;color:var(--client-text);opacity:.6}
 .auth-centered :is(.field-icon,.eye) svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.auth-centered .invalid .field-icon{color:#e8261b;opacity:1}
+.auth-centered .invalid .field-icon{color:var(--client-error);opacity:1}
 .auth-centered .field :is(input,select,textarea){min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--client-text);font:15px var(--client-font)}
 .auth-centered :is(input,textarea)::placeholder{color:var(--client-text);opacity:.5}
 .auth-centered .form-group :is(input,select,textarea),.auth-centered .input-readonly{box-sizing:border-box;width:100%;min-height:46px;padding:0 14px;border:1px solid var(--client-primary-border);border-radius:8px;background:var(--client-surface);color:var(--client-text);font:15px var(--client-font)}
