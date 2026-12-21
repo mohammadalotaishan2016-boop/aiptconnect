@@ -37,6 +37,7 @@ import Providers from '../src/components/Providers';
 export const metadata: Metadata = {
   title: 'AIP&T | Intellectual Property',
   description: 'AIP&T IP Management System',
+  icons: { icon: '/images/aipt-circles-logo.svg' },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

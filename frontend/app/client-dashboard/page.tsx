@@ -39,6 +39,21 @@ const cardUpdateSources: Array<{ key: string; path: string; pagePath?: (page: nu
   { key: 'notifications', path: 'notifications', getItems: body => readArray(body), dateFields: ['created_at', 'updated_at'] },
 ];
 
+/** A 503 means the service is not available here (for example, document storage not configured locally). */
+function updateCheckError(message: string, status: number) {
+  return Object.assign(new Error(message), { serviceUnavailable: status === 503 });
+}
+
+/** Expected "service unavailable" failures: a development-only warning, not an error. Anything else is logged as an error. */
+function reportUpdateCheckFailure(name: string, cause: unknown) {
+  if (cause instanceof Error && 'serviceUnavailable' in cause && cause.serviceUnavailable) {
+    if (process.env.NODE_ENV !== 'production') console.warn(`Unread updates for ${name} are unavailable (${cause.message}). Not checked again until the page reloads.`);
+    return true;
+  }
+  console.error(`Could not load unread updates for ${name}:`, cause);
+  return false;
+}
+
 function readArray(body: unknown): UpdateItem[] {
   if (!Array.isArray(body)) throw new Error('The service returned an unexpected update format.');
   if (body.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('The service returned an invalid update record.');
@@ -87,8 +102,11 @@ export default function ClientDashboardPage() {
   useEffect(() => {
     let active = true;
     let loading = false;
+    const unavailable = new Set<string>(); // services that returned 503; skipped until the page reloads
+    const allFailed = () => Object.fromEntries(cardUpdateSources.map(({ key }) => [key, { count: 0, failed: true }]));
     const loadCardUpdates = async () => {
       if (loading) return;
+      if (unavailable.has('client-updates')) return;
       loading = true;
       try {
         const supabase = getSupabaseBrowserClient();
@@ -99,7 +117,7 @@ export default function ClientDashboardPage() {
         const readBody: unknown = await readResponse.json().catch(() => ({}));
         if (!readResponse.ok) {
           const message = readBody && typeof readBody === 'object' && 'error' in readBody ? String(readBody.error) : 'Unable to load update status.';
-          throw new Error(message);
+          throw updateCheckError(message, readResponse.status);
         }
         if (!readBody || typeof readBody !== 'object' || !('data' in readBody) || !readBody.data || typeof readBody.data !== 'object' || Array.isArray(readBody.data)) {
           throw new Error('The update status service returned an invalid response.');
@@ -108,6 +126,10 @@ export default function ClientDashboardPage() {
         const results: [string, { count: number; failed: boolean }][] = [];
         for (const source of cardUpdateSources) {
           if (!active) break;
+          if (unavailable.has(source.key)) {
+            results.push([source.key, { count: 0, failed: true }]);
+            continue;
+          }
           try {
             const items: UpdateItem[] = [];
             let page = 1;
@@ -117,7 +139,7 @@ export default function ClientDashboardPage() {
               const body: unknown = await response.json().catch(() => ({}));
               if (!response.ok) {
                 const message = body && typeof body === 'object' && 'error' in body ? String(body.error) : 'Unable to check for updates.';
-                throw new Error(message);
+                throw updateCheckError(message, response.status);
               }
               const pageItems = source.getItems(body);
               items.push(...pageItems);
@@ -145,14 +167,14 @@ export default function ClientDashboardPage() {
             }).length;
             results.push([source.key, { count, failed: false }]);
           } catch (cause) {
-            console.error(`Could not load unread updates for ${source.key}:`, cause);
+            if (reportUpdateCheckFailure(source.key, cause)) unavailable.add(source.key);
             results.push([source.key, { count: 0, failed: true }]);
           }
         }
         if (active) setCardUpdates(Object.fromEntries(results));
       } catch (cause) {
-        console.error('Could not load client dashboard unread update counts:', cause);
-        if (active) setCardUpdates(Object.fromEntries(cardUpdateSources.map(({ key }) => [key, { count: 0, failed: true }])));
+        if (reportUpdateCheckFailure('the dashboard (update status)', cause)) unavailable.add('client-updates');
+        if (active) setCardUpdates(allFailed());
       } finally {
         loading = false;
       }
