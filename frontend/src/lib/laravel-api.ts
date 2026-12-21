@@ -372,7 +372,8 @@ async function laravelClientForm(suffix: string, payload: Record<string, unknown
 /** POST /client/register: creates an INACTIVE portal client (AIPT staff approve it in Laravel). */
 export function laravelClientRegister(input: {
   username: string; email: string; password: string; password_confirmation: string; contact_person: string;
-  company_name: string; phone: string; country: string; address: string;
+  company_name: string; phone: string; country: string; city: string; address: string; language: 'en' | 'ar';
+  applicant_name: string; applicant_address: string; representative_name: string; representative_title: string;
 }) {
   return laravelClientForm('/client/register', input);
 }

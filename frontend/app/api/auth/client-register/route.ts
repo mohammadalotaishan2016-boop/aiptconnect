@@ -4,25 +4,35 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { laravelClientRegister } from '../../../../src/lib/laravel-api';
 import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../../../src/lib/auth/portal-username';
+import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/auth/password-rules';
 
 const ROUTE = '/api/auth/client-register';
 
-/** Same limits as Laravel ExternalDataController::clientRegister (Laravel still validates everything). */
+/** Same fields and limits as Laravel ExternalDataController::clientRegister (`portal_clients`); Laravel still validates everything. */
 const schema = z.object({
   username: z.string().trim().regex(PORTAL_USERNAME, PORTAL_USERNAME_HINT),
   email: z.string().trim().toLowerCase().max(255).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(255),
-  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(255),
+  password: z.string().max(255).refine(isStrongPassword, PASSWORD_RULES_MESSAGE),
+  confirmPassword: z.string(),
+  contactPerson: z.string().trim().min(2, 'Contact person must be at least 2 characters.').max(255),
   companyName: z.string().trim().min(1, 'Company name is required.').max(255),
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Enter a valid phone number.'),
   country: z.string().trim().min(1, 'Select a country.').max(100),
+  city: z.string().trim().max(100, 'City must be at most 100 characters.'),
   address: z.string().trim().min(1, 'Enter your address.').max(500, 'Address must be at most 500 characters.'),
-});
+  language: z.enum(['en', 'ar'], { message: 'Select a language.' }),
+  applicantName: z.string().trim().min(1, 'Enter the applicant name.').max(500, 'Applicant name must be at most 500 characters.'),
+  applicantAddress: z.string().trim().min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
+  representativeName: z.string().trim().min(1, 'Enter the legal representative name.').max(255),
+  representativeTitle: z.string().trim().min(1, 'Enter the legal representative title.').max(255),
+}).refine((value) => value.password === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' });
 
 /** Laravel field -> register form field (so errors show under the right input). */
 const FORM_FIELD: Record<string, string> = {
-  username: 'username', email: 'email', password: 'password', contact_person: 'fullName',
-  company_name: 'companyName', phone: 'localPhone', country: 'country', address: 'address',
+  username: 'username', email: 'email', password: 'password', password_confirmation: 'confirmPassword',
+  contact_person: 'contactPerson', company_name: 'companyName', phone: 'localPhone', country: 'country', city: 'city',
+  address: 'address', language: 'language', applicant_name: 'applicantName', applicant_address: 'applicantAddress',
+  representative_name: 'representativeName', representative_title: 'representativeTitle',
 };
 
 /**
@@ -52,12 +62,18 @@ export async function POST(req: NextRequest) {
     username: input.username,
     email: input.email,
     password: input.password,
-    password_confirmation: input.password,
-    contact_person: input.fullName,
+    password_confirmation: input.confirmPassword,
+    contact_person: input.contactPerson,
     company_name: input.companyName,
     phone: input.phone,
     country: input.country,
+    city: input.city,
     address: input.address,
+    language: input.language,
+    applicant_name: input.applicantName,
+    applicant_address: input.applicantAddress,
+    representative_name: input.representativeName,
+    representative_title: input.representativeTitle,
   });
 
   if (result.kind === 'ok') {

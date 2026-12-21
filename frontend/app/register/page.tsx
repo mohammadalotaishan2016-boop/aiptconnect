@@ -24,6 +24,19 @@ const schema = z.object({
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
+/** New Client extras, same fields and limits as Laravel `portal_clients` (POST /client/register). */
+const newClientSchema = z.object({
+  city: z.string().max(100, 'City must be at most 100 characters.'),
+  language: z.enum(['en', 'ar'], { message: 'Select a language.' }),
+  applicantName: z.string().min(1, 'Enter the applicant name.').max(500, 'Applicant name must be at most 500 characters.'),
+  applicantAddress: z.string().min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
+  representativeName: z.string().min(1, 'Enter the legal representative name.').max(255, 'Must be at most 255 characters.'),
+  representativeTitle: z.string().min(1, 'Enter the legal representative title.').max(255, 'Must be at most 255 characters.'),
+});
+
+/** Languages Laravel accepts at registration (its client portal offers English and Arabic). */
+const LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'Arabic' }] as const;
+
 type Kind = 'new_company' | 'existing_company';
 type Company = { id: string; assigned_id: number; company_name: string };
 type StoredInvitation = { claim_id: string; email: string; company: Company };
@@ -182,7 +195,14 @@ export default function RegisterPage() {
   const [localPhone, setLocalPhone] = useState('');
   const [countryIso2, setCountryIso2] = useState('');
   const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [language, setLanguage] = useState<'en' | 'ar'>('en');
+  const [applicantName, setApplicantName] = useState('');
+  const [applicantAddress, setApplicantAddress] = useState('');
+  const [representativeName, setRepresentativeName] = useState('');
+  const [representativeTitle, setRepresentativeTitle] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -346,6 +366,28 @@ export default function RegisterPage() {
       return;
     }
 
+    // Laravel portal_clients profile + Power of Attorney fields (new clients only)
+    if (kind === 'new_company') {
+      const extra = newClientSchema.safeParse({
+        city: city.trim(),
+        language,
+        applicantName: applicantName.trim(),
+        applicantAddress: applicantAddress.trim(),
+        representativeName: representativeName.trim(),
+        representativeTitle: representativeTitle.trim(),
+      });
+      if (!extra.success) {
+        const errs: Record<string, string> = {};
+        for (const issue of extra.error.issues) errs[String(issue.path[0])] ??= issue.message;
+        setFieldErrors((prev) => ({ ...prev, ...errs }));
+        return;
+      }
+      if (password !== confirmPassword) {
+        setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
+        return;
+      }
+    }
+
     // Password strength
     if (!checks.every(Boolean)) {
       setFormError('Please meet all password strength rules.');
@@ -364,11 +406,18 @@ export default function RegisterPage() {
             username: username.trim(),
             email: email.trim().toLowerCase(),
             password,
-            fullName: name.trim(),
+            confirmPassword,
+            contactPerson: name.trim(),
             companyName: company.trim(),
             phone: e164Phone,
             country: countryObj?.name ?? countryIso2,
+            city: city.trim(),
             address: address.trim(),
+            language,
+            applicantName: applicantName.trim(),
+            applicantAddress: applicantAddress.trim(),
+            representativeName: representativeName.trim(),
+            representativeTitle: representativeTitle.trim(),
           }),
         });
         const body = await response.json().catch(() => ({}));
@@ -449,8 +498,8 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <Field label="Full Name" error={fieldErrors.fullName}>
-            <input placeholder="Enter your full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Field label={kind === 'new_company' ? 'Contact Person' : 'Full Name'} error={fieldErrors.fullName ?? fieldErrors.contactPerson}>
+            <input placeholder={kind === 'new_company' ? 'Enter the contact person’s full name' : 'Enter your full name'} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
           </Field>
 
           {kind === 'new_company' && (
@@ -491,21 +540,58 @@ export default function RegisterPage() {
             {fieldErrors.country && <span className="field-error">{fieldErrors.country}</span>}
           </label>
 
+          {kind === 'new_company' && (
+            <Field label="City" error={fieldErrors.city} required={false}>
+              <input placeholder="Enter your city" autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} maxLength={100} />
+            </Field>
+          )}
+
           <Field label="Address" error={fieldErrors.address}>
-            <textarea placeholder="Enter your full address (street, building, city, postal code)" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} required />
+            <textarea placeholder="Enter your full address (street, building, city, postal code)" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} maxLength={500} required />
           </Field>
           <small className="address-help">Include street, building, city and postal code.</small>
+
+          {kind === 'new_company' && (
+            <>
+              <Field label="Language" error={fieldErrors.language}>
+                <select value={language} onChange={(e) => setLanguage(e.target.value === 'ar' ? 'ar' : 'en')} required>
+                  {LANGUAGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </Field>
+
+              <small className="address-help">Power of Attorney: these details are saved once and used on every Power of Attorney.</small>
+              <Field label="Applicant Name" error={fieldErrors.applicantName}>
+                <input placeholder="Enter the applicant name" autoComplete="organization" value={applicantName} onChange={(e) => setApplicantName(e.target.value)} maxLength={500} required />
+              </Field>
+              <Field label="Applicant Address" error={fieldErrors.applicantAddress}>
+                <textarea placeholder="Enter the applicant address" value={applicantAddress} onChange={(e) => setApplicantAddress(e.target.value)} rows={2} maxLength={2000} required />
+              </Field>
+              <Field label="Legal Representative Name" error={fieldErrors.representativeName}>
+                <input placeholder="Enter the legal representative name" value={representativeName} onChange={(e) => setRepresentativeName(e.target.value)} maxLength={255} required />
+              </Field>
+              <Field label="Title" error={fieldErrors.representativeTitle}>
+                <input placeholder="Director, Manager, …" autoComplete="organization-title" value={representativeTitle} onChange={(e) => setRepresentativeTitle(e.target.value)} maxLength={255} required />
+              </Field>
+            </>
+          )}
 
           <label>Password <em>*</em></label>
           <div className="field">
             <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
             <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
           </div>
+          {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
           <ul className="password-rules">
             <li className={checks[0] ? 'pass' : ''}>At least 8 characters</li>
             <li className={checks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
             <li className={checks[2] ? 'pass' : ''}>Does not contain your name or email</li>
           </ul>
+
+          {kind === 'new_company' && (
+            <Field label="Confirm Password" error={fieldErrors.confirmPassword}>
+              <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
+            </Field>
+          )}
 
           <button className="primary-button" disabled={busy}>{busy ? 'Creating account...' : 'Create Account'}</button>
           {formError && <p className="trouble" role="alert">{formError}</p>}
@@ -533,10 +619,10 @@ export default function RegisterPage() {
   );
 }
 
-function Field({ label, children, error }: { label: string; children: ReactNode; error?: string }) {
+function Field({ label, children, error, required = true }: { label: string; children: ReactNode; error?: string; required?: boolean }) {
   return (
     <label className="register-field">
-      <span>{label} <em>*</em></span>
+      <span>{label}{required && <> <em>*</em></>}</span>
       <div className="field">{children}</div>
       {error && <span className="field-error">{error}</span>}
     </label>
