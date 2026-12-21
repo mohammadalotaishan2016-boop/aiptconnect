@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSupabaseConfig } from './src/lib/supabase/public-config';
 import { can } from './src/lib/permissions';
 import { destinations, LOGIN_PATHS } from './src/lib/auth/role-routing';
-import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
+import { clientLoginAuthority, LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
 
 const CLIENT_PREFIXES = ['/client-dashboard'];
 const ADMIN_PREFIXES = ['/admin'];
@@ -134,11 +134,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // All clients are Laravel portal clients: a client page needs the cookies that only /api/auth/login sets after
-  // Laravel accepted the password. Missing (Supabase-only sign-in) or expired token -> the session is ended.
-  // The token itself is verified with Laravel by the client APIs (requireLaravelClientSession); Edge runtime here.
+  // Laravel client login (only with CLIENT_LOGIN_AUTHORITY=laravel): a client page needs the cookies that only
+  // /api/auth/login sets after Laravel accepted the password. Missing (Supabase-only sign-in) or expired token ->
+  // the session is ended. The token itself is verified with Laravel by the client APIs (requireLaravelClientSession);
+  // Edge runtime here. With Supabase client accounts (default) the Supabase session checked above is the session.
   if (
     isClientRoute &&
+    clientLoginAuthority() === 'laravel' &&
     (!request.cookies.get(LARAVEL_SESSION_COOKIE)?.value || !request.cookies.get(LARAVEL_TOKEN_COOKIE)?.value)
   ) {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);

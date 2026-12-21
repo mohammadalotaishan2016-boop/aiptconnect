@@ -5,29 +5,30 @@ import { AuthCard } from './AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
-import { destinations, getRoleDestination, LOGIN_PATHS } from '../lib/auth/role-routing';
+import { destinations, getRoleDestination, LOGIN_PATHS, type LoginPortal } from '../lib/auth/role-routing';
 import { PORTAL_USERNAME } from '../lib/auth/portal-username';
 
-/** Which login page: `/login` (client portal) or `/login-admin` (administrators, Supabase only). */
-export type LoginPortal = 'client' | 'admin';
-
-const PORTAL_TEXT: Record<LoginPortal, { title: string; subtitle: string; loginLabel: string; loginPlaceholder: string }> = {
+const PORTAL_TEXT: Record<LoginPortal, { title: string; subtitle: string; loginLabel: string; loginPlaceholder: string; invalidLogin: [string, string] }> = {
   client: {
     title: 'Welcome Back',
     subtitle: 'Glad to see you again. Log in to your account.',
-    loginLabel: 'Email or username',
-    loginPlaceholder: 'Enter your email or username',
+    loginLabel: 'Email',
+    loginPlaceholder: 'Enter your email address',
+    invalidLogin: ['The email you entered is not valid!', 'Enter your email (e.g., name@domain.com).'],
   },
   admin: {
     title: 'Administrator Login',
     subtitle: 'Sign in to the AIP&T administration portal.',
     loginLabel: 'Username or email',
     loginPlaceholder: 'Enter your username or email',
+    invalidLogin: ['The email or username you entered is not valid!', 'Enter your email (e.g., name@domain.com) or your username.'],
   },
 };
 
 /** Shown when a non-staff account somehow gets a session on the administrator login page. */
 const ADMIN_ONLY_MESSAGE = 'This login is for AIP&T administrators only. Clients can log in at the client portal.';
+/** Shown when a non-client account somehow gets a session on the client login page. */
+const CLIENT_ONLY_MESSAGE = 'This login is for AIP&T clients only. Administrators can log in at the administrator portal.';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -153,8 +154,8 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
       if (response.ok && body.ok) {
         // Laravel client login: the server already opened the session (httpOnly cookies).
         if (body.session !== 'set') {
-          // Only the Supabase-password path (staff) gets here. A staff username login: the server returns the
-          // account email after the password was accepted.
+          // Supabase-password path (staff, and clients with Supabase accounts). A staff username login: the server
+          // returns the account email after the password was accepted.
           const signInEmail = isEmail ? normalizedLogin : typeof body.sign_in_email === 'string' ? body.sign_in_email : '';
           if (!signInEmail) {
             setServerError('Sign-in failed. Please try again.');
@@ -176,11 +177,13 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
           body: JSON.stringify({ fingerprint: deviceFingerprint }),
         }).catch(() => undefined);
         const destination = await getRoleDestination(supabase);
-        // Administrator page: the role is checked again from `profiles` after sign-in; anything but staff is
-        // signed out here (the server already refuses client accounts before any password check).
-        if (portal === 'admin' && destination !== destinations.administrator) {
+        // The role is checked again from `profiles` after sign-in (the server already refuses the wrong kind of
+        // account before any password check): only staff stay signed in on the administrator page, only clients on
+        // the client page.
+        const expected = portal === 'admin' ? destinations.administrator : destinations.client;
+        if (destination !== expected) {
           await supabase.auth.signOut({ scope: 'local' });
-          setModal({ type: 'status', message: ADMIN_ONLY_MESSAGE });
+          setModal({ type: 'status', message: portal === 'admin' ? ADMIN_ONLY_MESSAGE : CLIENT_ONLY_MESSAGE });
           return;
         }
         router.push(destination);
@@ -266,8 +269,8 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <p className="validation">
               <b>!</b>
               <span>
-                <strong>The email or username you entered is not valid!</strong>
-                <small>Enter your email (e.g., name@domain.com) or your username.</small>
+                <strong>{text.invalidLogin[0]}</strong>
+                <small>{text.invalidLogin[1]}</small>
               </span>
             </p>
           )}
@@ -322,9 +325,14 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
           )}
 
           {portal === 'client' ? (
-            <p className="auth-link">
-              Don&apos;t have an account? <Link href="/register">Register</Link>
-            </p>
+            <>
+              <p className="auth-link">
+                Don&apos;t have an account? <Link href="/register">Register</Link>
+              </p>
+              <p className="auth-link">
+                AIP&amp;T staff? <Link href={LOGIN_PATHS.admin}>Administrator login</Link>
+              </p>
+            </>
           ) : (
             <p className="auth-link">
               Are you a client? <Link href={LOGIN_PATHS.client}>Log in to the client portal</Link>

@@ -2,10 +2,11 @@
 import { createHash } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { BoundedTtlCache } from '../bounded-ttl-cache';
-import { laravelClientMePayload, type LaravelClientPayload } from '../laravel-api';
-import { LARAVEL_SESSION_ENDED, LARAVEL_TOKEN_COOKIE } from './laravel-session';
+import { LaravelApiError, laravelClientMePayload, type LaravelClientPayload } from '../laravel-api';
+import { clientLoginAuthority, LARAVEL_SESSION_ENDED, LARAVEL_TOKEN_COOKIE } from './laravel-session';
 
 export const LARAVEL_SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
+const CLIENT_RECORDS_UNAVAILABLE = 'Your AIP&T records are not available in the client portal yet. Please try again later.';
 
 /** A token Laravel accepted is trusted for this long before it is checked again (revocation delay at most this). */
 const CHECK_TTL_MS = 60_000;
@@ -28,6 +29,9 @@ function sessionEnded(): Error {
  * once per CHECK_TTL_MS per token.
  */
 export async function requireLaravelClientPayload(user: { email?: string | null }): Promise<LaravelClientPayload> {
+  // Supabase client accounts (default) have no Laravel token: their session is valid, so it is never ended here.
+  // Their Laravel records are not reachable through a client token; a friendly 503, no data.
+  if (clientLoginAuthority() !== 'laravel') throw new LaravelApiError(CLIENT_RECORDS_UNAVAILABLE, 503);
   const token = (await cookies()).get(LARAVEL_TOKEN_COOKIE)?.value ?? '';
   if (!token) throw sessionEnded();
   const key = tokenKey(token);

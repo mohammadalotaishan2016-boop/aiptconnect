@@ -6,6 +6,7 @@ import { recordRequest, recordError, recordRateLimitHit, recordLatency, recordLo
 import { laravelClientLogin, laravelClientLogout, laravelPortalUsernameTaken } from '../../../../src/lib/laravel-api';
 import { bridgeLaravelClient, NOT_LINKED, resolveLoginAuthority, type LoginAuthority } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
+import type { LoginPortal } from '../../../../src/lib/auth/role-routing';
 import { PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
 import { isCrossSiteRequest } from '../../../../src/lib/same-origin';
 
@@ -17,6 +18,8 @@ const LARAVEL_UNAVAILABLE = {
   error: 'Client portal sign-in is temporarily unavailable. Please try again later.',
 };
 const INVALID_LOGIN = { code: 'invalid_credentials', error: 'The email, username or password is incorrect.' };
+/** Supabase client accounts have no username (profiles.username is staff only). */
+const CLIENT_EMAIL_ONLY = 'Client accounts sign in with their email address.';
 
 export async function POST(req: NextRequest) {
   const start = Date.now();
@@ -68,26 +71,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email or username and password.' }, { status: 400 });
   }
 
-  // 1. Decide on the server, BEFORE any password is checked, which ONE system owns this login (trusted profile
-  //    profile, never the browser). Administrator / sub-administrator email or staff username (profiles.username)
-  //    -> Supabase; every other username or email (clients) -> Laravel, the source of truth for client passwords.
-  //    A "no" from that system is final: there is no fallback to the other one, and staff passwords never reach
-  //    Laravel.
+  // 1. Decide on the server, BEFORE any password is checked, which ONE system owns this login (trusted profiles,
+  //    never the browser). /login-admin: staff only (Supabase). /login: clients only (Supabase client accounts by
+  //    default; the Laravel client login API only with CLIENT_LOGIN_AUTHORITY=laravel). A "no" from that system is
+  //    final: there is no fallback to the other one, and staff passwords never reach Laravel.
+  const portal: LoginPortal = parsed.portal === 'admin' ? 'admin' : 'client';
   let resolved: LoginAuthority;
   try {
-    resolved = await resolveLoginAuthority(login, isEmail);
+    resolved = await resolveLoginAuthority(login, isEmail, portal);
   } catch (cause) {
     recordError(ROUTE);
     log.error('profile_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown', durationMs: Date.now() - start });
     return NextResponse.json({ error: 'Unable to reach the login service. Please try again.' }, { status: 503 });
   }
 
-  // Administrator login page (/login-admin): Supabase staff accounts only. Any other login (client email, client
-  // or unknown username) is refused here, before any password check and without calling Laravel. Same answer as a
-  // wrong password, so this page cannot be used to find out which emails or usernames are client accounts.
-  if (parsed.portal === 'admin' && resolved.authority !== 'supabase') {
+  // Refused before any password check, and no system is asked. A login on the wrong page (a client on
+  // /login-admin, staff on /login) gets the same answer as a wrong password, so neither page can be used to find
+  // out which emails or usernames are staff or client accounts. With Supabase client accounts (default) every
+  // username on /login gets the same hint without any lookup, so it reveals nothing either.
+  if (resolved.authority === 'refused') {
     recordLoginFailure();
-    log.warn('admin_portal_not_staff', { durationMs: Date.now() - start });
+    log.warn('login_refused', { reason: resolved.reason, portal, durationMs: Date.now() - start });
+    if (resolved.reason === 'username_not_supported') {
+      return NextResponse.json({ code: 'username_not_supported', error: CLIENT_EMAIL_ONLY }, { status: 400 });
+    }
     return NextResponse.json(INVALID_LOGIN, { status: 401 });
   }
 
@@ -95,6 +102,7 @@ export async function POST(req: NextRequest) {
 
   // A staff username that a client portal account also uses is refused, never guessed (saving such a username
   // is blocked on /users). If Laravel cannot answer, staff can still log in (it is only a duplicate check).
+  // Staff usernames only reach here from /login-admin.
   if (resolved.viaUsername && await laravelPortalUsernameTaken(login).catch(() => false)) {
     recordLoginFailure();
     log.warn('username_conflict', { durationMs: Date.now() - start });
@@ -102,7 +110,8 @@ export async function POST(req: NextRequest) {
   }
   const signInEmail = resolved.email;
 
-  // 2. Existing Supabase login (administrators and sub-administrators).
+  // 2. Existing Supabase login (Edge Function `login`): password, account status (pending, suspended, deactivated,
+  //    locked after 5 wrong passwords) and device checks, for staff on /login-admin and clients on /login.
   let upstream: Response | null = null;
   try {
     upstream = await fetch(`${supabaseUrl}/functions/v1/login`, {

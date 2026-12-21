@@ -5,11 +5,13 @@ import type { Database } from '../supabase/database.types';
 import { createAdminClient } from '../supabase/server';
 import { getPublicSupabaseConfig } from '../supabase/public-config';
 import {
+  clientLoginAuthority,
   LARAVEL_SESSION_COOKIE,
   LARAVEL_SESSION_MARKER_MAX_AGE,
   LARAVEL_TOKEN_COOKIE,
   laravelCookieOptions,
 } from './laravel-session';
+import type { LoginPortal } from './role-routing';
 
 type BridgeInput = {
   email: string;
@@ -73,26 +75,44 @@ async function findStaffEmailByUsername(username: string): Promise<string | null
   return data.user?.email?.toLowerCase() ?? null;
 }
 
+/** Why a login is refused before any password check. */
+export type LoginRefusal = 'not_staff' | 'staff_account' | 'username_not_supported';
+
 export type LoginAuthority =
   | { authority: 'supabase'; email: string; viaUsername: boolean }
-  | { authority: 'laravel' };
+  | { authority: 'laravel' }
+  | { authority: 'refused'; reason: LoginRefusal };
 
 /**
  * Which system checks this login's password, decided on the server BEFORE any password is checked, from trusted
- * data only (Supabase profiles), never from the browser:
- * - a username of a staff profile (profiles.username) -> Supabase, with that account's email;
- * - any other username -> Laravel (client portal usernames);
- * - an email whose profile is administrator / sub_administrator -> Supabase;
- * - any other email (client profile, or no profile: maybe a portal client not linked yet) -> Laravel.
- * Exactly one system is asked; a "no" from it is final (no fallback to the other one). Throws on lookup errors.
+ * data only (Supabase profiles), never from the browser. Exactly one system is asked; a "no" from it is final.
+ * Throws on lookup errors.
+ *
+ * /login-admin: staff only. A staff username (profiles.username) or a staff email -> Supabase; anything else is
+ * refused ('not_staff').
+ *
+ * /login: clients only. A staff email or staff username is refused ('staff_account'). Clients are checked by
+ * clientLoginAuthority(): Supabase (default; email only, client profiles have no username, so every username is
+ * refused with 'username_not_supported' before any lookup) or Laravel (email or Laravel portal username).
  */
-export async function resolveLoginAuthority(login: string, isEmail: boolean): Promise<LoginAuthority> {
+export async function resolveLoginAuthority(login: string, isEmail: boolean, portal: LoginPortal): Promise<LoginAuthority> {
+  if (portal === 'admin') {
+    if (!isEmail) {
+      const email = await findStaffEmailByUsername(login);
+      return email ? { authority: 'supabase', email, viaUsername: true } : { authority: 'refused', reason: 'not_staff' };
+    }
+    const role = (await findProfileByEmail(login))?.profile.role;
+    return isStaffRole(role) ? { authority: 'supabase', email: login, viaUsername: false } : { authority: 'refused', reason: 'not_staff' };
+  }
+
+  const viaLaravel = clientLoginAuthority() === 'laravel';
   if (!isEmail) {
-    const email = await findStaffEmailByUsername(login);
-    return email ? { authority: 'supabase', email, viaUsername: true } : { authority: 'laravel' };
+    if (!viaLaravel) return { authority: 'refused', reason: 'username_not_supported' };
+    return (await findStaffEmailByUsername(login)) ? { authority: 'refused', reason: 'staff_account' } : { authority: 'laravel' };
   }
   const role = (await findProfileByEmail(login))?.profile.role;
-  return isStaffRole(role) ? { authority: 'supabase', email: login, viaUsername: false } : { authority: 'laravel' };
+  if (isStaffRole(role)) return { authority: 'refused', reason: 'staff_account' };
+  return viaLaravel ? { authority: 'laravel' } : { authority: 'supabase', email: login, viaUsername: false };
 }
 
 /**
