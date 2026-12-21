@@ -47,7 +47,9 @@
 .auth-centered .registration-tabs{border-color:var(--client-primary-border);background:var(--client-primary-soft)}
 .auth-centered .registration-tabs button{color:var(--client-text);font-size:14px}
 .auth-centered .registration-tabs button.active{background:var(--client-primary);color:var(--client-on-primary);box-shadow:none}
-.auth-centered .picker-trigger{color:var(--client-text);font:14px var(--client-font)}
+.auth-centered .picker-trigger{color:var(--client-text);font:15px var(--client-font)}
+.auth-centered :is(.picker-country-name,.picker-placeholder,.picker-search,.picker-option){font:15px var(--client-font)}
+.auth-centered .picker-country-name{color:var(--client-text)}
 .auth-centered .picker-trigger:focus-visible{outline:2px solid var(--client-primary-active)}
 .auth-centered .password-rules li::before{content:'\2713'}
 .auth-centered .password-rules li.pass::before{background:var(--client-primary)}

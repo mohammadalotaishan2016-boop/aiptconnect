@@ -8,23 +8,26 @@ import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/au
 
 const ROUTE = '/api/auth/client-register';
 
+/** A text field; a missing or non-text value gets `missing` instead of Zod's technical message. */
+const text = (missing: string) => z.string({ message: missing }).trim();
+
 /** Same fields and limits as Laravel ExternalDataController::clientRegister (`portal_clients`); Laravel still validates everything. */
 const schema = z.object({
-  username: z.string().trim().regex(PORTAL_USERNAME, PORTAL_USERNAME_HINT),
-  email: z.string().trim().toLowerCase().max(255).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
-  password: z.string().max(255).refine(isStrongPassword, PASSWORD_RULES_MESSAGE),
-  confirmPassword: z.string(),
-  contactPerson: z.string().trim().min(2, 'Contact person must be at least 2 characters.').max(255),
-  companyName: z.string().trim().min(1, 'Company name is required.').max(255),
-  phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Enter a valid phone number.'),
-  country: z.string().trim().min(1, 'Select a country.').max(100),
-  city: z.string().trim().max(100, 'City must be at most 100 characters.'),
-  address: z.string().trim().min(1, 'Enter your address.').max(500, 'Address must be at most 500 characters.'),
+  username: text('Choose a username.').regex(PORTAL_USERNAME, PORTAL_USERNAME_HINT),
+  email: text('Enter a valid email address.').toLowerCase().max(255, 'Email must be at most 255 characters.').regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
+  password: z.string({ message: 'Create a password.' }).max(255, 'Password must be at most 255 characters.').refine(isStrongPassword, PASSWORD_RULES_MESSAGE),
+  confirmPassword: z.string({ message: 'Re-enter your password.' }),
+  contactPerson: text('Enter the contact person.').min(2, 'Enter at least 2 characters.').max(255, 'Must be at most 255 characters.'),
+  companyName: text('Company name is required.').min(1, 'Company name is required.').max(255, 'Company name must be at most 255 characters.'),
+  phone: text('Enter a valid phone number.').regex(/^\+[1-9]\d{6,14}$/, 'Enter a valid phone number.'),
+  country: text('Select a country.').min(1, 'Select a country.').max(100, 'Country must be at most 100 characters.'),
+  city: text('City must be text.').max(100, 'City must be at most 100 characters.').optional().default(''),
+  address: text('Enter your address.').min(1, 'Enter your address.').max(500, 'Address must be at most 500 characters.'),
   language: z.enum(['en', 'ar'], { message: 'Select a language.' }),
-  applicantName: z.string().trim().min(1, 'Enter the applicant name.').max(500, 'Applicant name must be at most 500 characters.'),
-  applicantAddress: z.string().trim().min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
-  representativeName: z.string().trim().min(1, 'Enter the legal representative name.').max(255),
-  representativeTitle: z.string().trim().min(1, 'Enter the legal representative title.').max(255),
+  applicantName: text('Enter the applicant name.').min(1, 'Enter the applicant name.').max(500, 'Applicant name must be at most 500 characters.'),
+  applicantAddress: text('Enter the applicant address.').min(1, 'Enter the applicant address.').max(2000, 'Applicant address must be at most 2000 characters.'),
+  representativeName: text('Enter the legal representative name.').min(1, 'Enter the legal representative name.').max(255, 'Must be at most 255 characters.'),
+  representativeTitle: text('Enter the legal representative title.').min(1, 'Enter the legal representative title.').max(255, 'Must be at most 255 characters.'),
 }).refine((value) => value.password === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' });
 
 /** Laravel field -> register form field (so errors show under the right input). */

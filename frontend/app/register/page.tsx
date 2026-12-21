@@ -13,7 +13,7 @@ const REGISTERED_MESSAGE =
 
 // ── Validation ──────────────────────────────────────────────────────────────
 const schema = z.object({
-  fullName: z.string().min(2, 'Full name must be at least 2 characters.'),
+  fullName: z.string().min(2, 'Enter at least 2 characters.'),
   companyName: z.string().min(1, 'Company name is required.'),
   email: z.string().regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'),
   dialCode: z.string().min(1, 'Select a dial code.'),
@@ -36,6 +36,15 @@ const newClientSchema = z.object({
 
 /** Languages Laravel accepts at registration (its client portal offers English and Arabic). */
 const LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'Arabic' }] as const;
+
+/** Error keys each tab shows under a field. Any other key (e.g. an unexpected server field) is listed in the form message. */
+const SHOWN_ERRORS: Record<Kind, readonly string[]> = {
+  new_company: ['fullName', 'contactPerson', 'username', 'companyName', 'email', 'localPhone', 'country', 'city', 'address',
+    'language', 'applicantName', 'applicantAddress', 'representativeName', 'representativeTitle', 'password', 'confirmPassword'],
+  existing_company: ['fullName', 'companyName', 'email', 'localPhone', 'country', 'address', 'password'],
+};
+
+const CHECK_FIELDS = 'Please check the highlighted fields.';
 
 type Kind = 'new_company' | 'existing_company';
 type Company = { id: string; assigned_id: number; company_name: string };
@@ -262,7 +271,7 @@ export default function RegisterPage() {
       Boolean(password) &&
         Boolean(name.trim()) &&
         !password.toLowerCase().includes(name.trim().toLowerCase()) &&
-        !password.toLowerCase().includes(email.trim().toLowerCase()),
+        (!email.trim() || !password.toLowerCase().includes(email.trim().toLowerCase())),
     ],
     [name, email, password]
   );
@@ -311,6 +320,19 @@ export default function RegisterPage() {
     }
   };
 
+  /**
+   * Shows every error at once: each field is outlined in red with its message, errors for fields this tab does not
+   * show are listed in the form message (so nothing is hidden), and the first highlighted field is scrolled into view.
+   */
+  const showErrors = (errs: Record<string, string>, message = CHECK_FIELDS) => {
+    setFieldErrors(errs);
+    const unshown = Object.entries(errs).filter(([key]) => !SHOWN_ERRORS[kind].includes(key)).map(([, text]) => text);
+    setFormError([message, ...unshown].join(' '));
+    requestAnimationFrame(() => {
+      document.querySelector('.register-form .field.invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFormError('');
@@ -320,7 +342,10 @@ export default function RegisterPage() {
     const rawLocal = localPhone.trim().replace(/[\s()\-]/g, '');
     const e164Phone = dialCode + rawLocal;
 
-    // Zod field validation
+    // Check every field in one pass so all problems show together.
+    const errs: Record<string, string> = {};
+    const add = (key: string, text: string) => { errs[key] ??= text; };
+
     const parsed = schema.safeParse({
       fullName: name.trim(),
       companyName: company.trim(),
@@ -330,23 +355,33 @@ export default function RegisterPage() {
       country: countryIso2,
       address: address.trim(),
     });
+    if (!parsed.success) for (const issue of parsed.error.issues) add(String(issue.path[0]), issue.message);
 
-    if (!parsed.success) {
-      const errs: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as string;
-        if (!errs[key]) errs[key] = issue.message;
-      }
-      setFieldErrors(errs);
-      return;
+    if (!E164.test(e164Phone)) add('localPhone', 'Enter a valid phone number (digits only after the country code).');
+
+    if (kind === 'new_company') {
+      // Laravel portal username (Laravel checks that it is unique)
+      if (!PORTAL_USERNAME.test(username.trim())) add('username', username.trim() ? PORTAL_USERNAME_HINT : 'Choose a username.');
+
+      // Laravel portal_clients profile + Power of Attorney fields
+      const extra = newClientSchema.safeParse({
+        city: city.trim(),
+        language,
+        applicantName: applicantName.trim(),
+        applicantAddress: applicantAddress.trim(),
+        representativeName: representativeName.trim(),
+        representativeTitle: representativeTitle.trim(),
+      });
+      if (!extra.success) for (const issue of extra.error.issues) add(String(issue.path[0]), issue.message);
+
+      if (!confirmPassword) add('confirmPassword', 'Re-enter your password.');
+      else if (password !== confirmPassword) add('confirmPassword', 'Passwords do not match.');
     }
 
-    // E.164 format check
-    if (!E164.test(e164Phone)) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        localPhone: 'Enter a valid phone number (digits only after the country code).',
-      }));
+    if (!checks.every(Boolean)) add('password', 'Meet all the password rules below.');
+
+    if (Object.keys(errs).length) {
+      showErrors(errs);
       return;
     }
 
@@ -357,40 +392,6 @@ export default function RegisterPage() {
     ) {
       setFormError('Verify your invitation again before registering.');
       setVerifyOpen(true);
-      return;
-    }
-
-    // Laravel portal username (new clients only; Laravel checks that it is unique)
-    if (kind === 'new_company' && !PORTAL_USERNAME.test(username.trim())) {
-      setFieldErrors((prev) => ({ ...prev, username: username.trim() ? PORTAL_USERNAME_HINT : 'Choose a username.' }));
-      return;
-    }
-
-    // Laravel portal_clients profile + Power of Attorney fields (new clients only)
-    if (kind === 'new_company') {
-      const extra = newClientSchema.safeParse({
-        city: city.trim(),
-        language,
-        applicantName: applicantName.trim(),
-        applicantAddress: applicantAddress.trim(),
-        representativeName: representativeName.trim(),
-        representativeTitle: representativeTitle.trim(),
-      });
-      if (!extra.success) {
-        const errs: Record<string, string> = {};
-        for (const issue of extra.error.issues) errs[String(issue.path[0])] ??= issue.message;
-        setFieldErrors((prev) => ({ ...prev, ...errs }));
-        return;
-      }
-      if (password !== confirmPassword) {
-        setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-        return;
-      }
-    }
-
-    // Password strength
-    if (!checks.every(Boolean)) {
-      setFormError('Please meet all password strength rules.');
       return;
     }
 
@@ -426,8 +427,11 @@ export default function RegisterPage() {
           router.replace('/login');
           return;
         }
-        if (body.fields && typeof body.fields === 'object') setFieldErrors(body.fields as Record<string, string>);
-        setFormError(body.error || 'Unable to create your account.');
+        const serverFields = body.fields && typeof body.fields === 'object'
+          ? Object.fromEntries(Object.entries(body.fields as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+          : {};
+        if (Object.keys(serverFields).length) showErrors(serverFields, body.error || CHECK_FIELDS);
+        else setFormError(body.error || 'Unable to create your account.');
       } catch {
         setFormError('Unable to create your account. Please check your connection and try again.');
       } finally {
@@ -499,7 +503,7 @@ export default function RegisterPage() {
           )}
 
           <Field label={kind === 'new_company' ? 'Contact Person' : 'Full Name'} error={fieldErrors.fullName ?? fieldErrors.contactPerson}>
-            <input placeholder={kind === 'new_company' ? 'Enter the contact person’s full name' : 'Enter your full name'} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+            <input placeholder={kind === 'new_company' ? 'Enter the contact person’s full name' : 'Enter your full name'} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={255} required />
           </Field>
 
           {kind === 'new_company' && (
@@ -509,16 +513,16 @@ export default function RegisterPage() {
           )}
 
           <Field label="Company Name" error={fieldErrors.companyName}>
-            <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} required />
+            <input placeholder="Enter your company name" autoComplete="organization" value={company} onChange={(e) => setCompany(e.target.value)} readOnly={kind === 'existing_company'} maxLength={255} required />
           </Field>
 
           <Field label="Email Address" error={fieldErrors.email}>
-            <input type="email" placeholder="you@company.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={kind === 'existing_company' && Boolean(verified)} required />
+            <input type="email" placeholder="you@company.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={kind === 'existing_company' && Boolean(verified)} maxLength={255} required />
           </Field>
 
           <label className="register-field">
             <span>Phone Number <em>*</em></span>
-            <div className="field phone-field">
+            <div className={`field phone-field${fieldErrors.localPhone ? ' invalid' : ''}`}>
               <DialCodePicker value={dialCode} onChange={handleDialCodeChange} />
               <input
                 type="tel"
@@ -534,7 +538,7 @@ export default function RegisterPage() {
 
           <label className="register-field">
             <span>Country <em>*</em></span>
-            <div className="field">
+            <div className={`field${fieldErrors.country ? ' invalid' : ''}`}>
               <CountrySelect value={countryIso2} onChange={handleCountryChange} />
             </div>
             {fieldErrors.country && <span className="field-error">{fieldErrors.country}</span>}
@@ -576,8 +580,8 @@ export default function RegisterPage() {
           )}
 
           <label>Password <em>*</em></label>
-          <div className="field">
-            <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
+          <div className={`field${fieldErrors.password ? ' invalid' : ''}`}>
+            <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
             <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
           </div>
           {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
@@ -589,7 +593,7 @@ export default function RegisterPage() {
 
           {kind === 'new_company' && (
             <Field label="Confirm Password" error={fieldErrors.confirmPassword}>
-              <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} required />
+              <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
             </Field>
           )}
 
@@ -623,7 +627,7 @@ function Field({ label, children, error, required = true }: { label: string; chi
   return (
     <label className="register-field">
       <span>{label}{required && <> <em>*</em></>}</span>
-      <div className="field">{children}</div>
+      <div className={`field${error ? ' invalid' : ''}`}>{children}</div>
       {error && <span className="field-error">{error}</span>}
     </label>
   );
