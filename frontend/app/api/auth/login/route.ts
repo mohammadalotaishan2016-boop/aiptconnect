@@ -7,7 +7,7 @@ import { laravelClientLogin, laravelClientLogout, laravelPortalUsernameTaken } f
 import { bridgeLaravelClient, NOT_LINKED, resolveLoginAuthority, type LoginAuthority } from '../../../../src/lib/auth/laravel-bridge';
 import { LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from '../../../../src/lib/auth/laravel-session';
 import type { LoginPortal } from '../../../../src/lib/auth/role-routing';
-import { PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
+import { LOGIN_EMAIL_MAX, LOGIN_PASSWORD_MAX, PORTAL_USERNAME } from '../../../../src/lib/auth/portal-username';
 import { isCrossSiteRequest } from '../../../../src/lib/same-origin';
 
 const ROUTE = '/api/auth/login';
@@ -66,8 +66,8 @@ export async function POST(req: NextRequest) {
   const isEmail = trimmedLogin.includes('@');
   const login = isEmail ? trimmedLogin.toLowerCase() : trimmedLogin;
   const password = typeof parsed.password === 'string' ? parsed.password : '';
-  const validLogin = isEmail ? validEmail.test(login) && login.length <= 320 : PORTAL_USERNAME.test(login);
-  if (!validLogin || password.length < 1 || password.length > 1024) {
+  const validLogin = isEmail ? validEmail.test(login) && login.length <= LOGIN_EMAIL_MAX : PORTAL_USERNAME.test(login);
+  if (!validLogin || password.length < 1 || password.length > LOGIN_PASSWORD_MAX) {
     return NextResponse.json({ code: 'validation_error', error: 'Enter a valid email or username and password.' }, { status: 400 });
   }
 

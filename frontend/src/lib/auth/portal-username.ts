@@ -1,5 +1,9 @@
 // Shared by the login and registration pages and routes (browser-safe: no Node imports).
 
+/** Login input limits, checked by the login form and again by /api/auth/login. */
+export const LOGIN_EMAIL_MAX = 320;
+export const LOGIN_PASSWORD_MAX = 1024;
+
 /** Laravel portal usernames are `alpha_dash` (portal_clients.username, max 255). */
 export const PORTAL_USERNAME = /^[A-Za-z0-9_-]{1,255}$/;
 

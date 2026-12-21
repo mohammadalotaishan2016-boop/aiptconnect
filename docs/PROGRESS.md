@@ -1828,3 +1828,14 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 - Colours `auth-centered.css` (client sign-in pages only): required "*", help text, password checklist (pass shown by the filled check circle), picker text, login validation text and the post-registration message are black Times New Roman (`--client-text`); the "!" badge uses `--client-error`. Links stay the brand colour (site-wide).
 - "Error on /login and /register": none found — both pages load with no console/page errors and no failed requests; login empty submit shows its messages.
 **Verified (localhost:3002):** N1 → 422 friendly fields; N2 → contactPerson + password errors together; N3 → error stays while searching, clears after choosing; all text black; valid registration 201 → /login. **Cleanup (approved):** QA rows 50–52 and verification row 53 deleted; dev DB 4 clients (35–38), 12 api_integrations.
+
+## Client login form validation (2026-12-21, user approved plan; branch `task/client-login-validation`)
+**Fixed** (`src/components/LoginForm.tsx`, shared by `/login` and `/login-admin`):
+- Empty fields: "Email is required." (admin: "Email or username is required.") / "Password is required."; badly formed email keeps "not valid".
+- Length limits in the browser match the server: `LOGIN_EMAIL_MAX` 320, `LOGIN_PASSWORD_MAX` 1024 (new shared constants in `src/lib/auth/portal-username.ts`, also used by `api/auth/login/route.ts`; same values, no behaviour change).
+- Network failure shows "Unable to log in. Please check your connection and try again." (no raw "Failed to fetch").
+- Unblock request shows "sent" only when the server replies OK.
+- Client "Invalid credentials" box names only what was typed ("email or password", or "username or password" with Laravel sign-in); admin wording unchanged.
+- Focus moves to the first wrong field; inputs get `aria-invalid` / `aria-describedby`.
+**Tests:** `tsc` 0. Browser checks on localhost:3002/login (Edge, Playwright) 13/13 PASS: empty, bad email, long email, long password, focus, aria, network down, invalid-credentials wording (mocked 401), no page errors. `next lint` not run: ESLint is not configured in the project (setup prompt).
+**Open:** `/login-admin` not browser-tested (shares the same code); real wrong-password path tested with a mocked 401 only.

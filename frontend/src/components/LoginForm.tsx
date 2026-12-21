@@ -6,14 +6,25 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
 import { destinations, getRoleDestination, LOGIN_PATHS, type LoginPortal } from '../lib/auth/role-routing';
-import { PORTAL_USERNAME } from '../lib/auth/portal-username';
+import { LOGIN_EMAIL_MAX, LOGIN_PASSWORD_MAX, PORTAL_USERNAME } from '../lib/auth/portal-username';
 
-const PORTAL_TEXT: Record<LoginPortal, { title: string; subtitle: string; loginLabel: string; loginPlaceholder: string; invalidLogin: [string, string] }> = {
+/** A field error: headline and hint. */
+type FieldMessage = [string, string];
+
+const PORTAL_TEXT: Record<LoginPortal, {
+  title: string;
+  subtitle: string;
+  loginLabel: string;
+  loginPlaceholder: string;
+  requiredLogin: FieldMessage;
+  invalidLogin: FieldMessage;
+}> = {
   client: {
     title: 'Welcome Back',
     subtitle: 'Glad to see you again. Log in to your account.',
     loginLabel: 'Email',
     loginPlaceholder: 'Enter your email address',
+    requiredLogin: ['Email is required.', 'Enter your email (e.g., name@domain.com).'],
     invalidLogin: ['The email you entered is not valid!', 'Enter your email (e.g., name@domain.com).'],
   },
   admin: {
@@ -21,9 +32,15 @@ const PORTAL_TEXT: Record<LoginPortal, { title: string; subtitle: string; loginL
     subtitle: 'Sign in to the AIP&T administration portal.',
     loginLabel: 'Username or email',
     loginPlaceholder: 'Enter your username or email',
+    requiredLogin: ['Email or username is required.', 'Enter your email (e.g., name@domain.com) or your username.'],
     invalidLogin: ['The email or username you entered is not valid!', 'Enter your email (e.g., name@domain.com) or your username.'],
   },
 };
+
+const LOGIN_TOO_LONG: FieldMessage = ['The email you entered is too long.', `Use at most ${LOGIN_EMAIL_MAX} characters.`];
+const PASSWORD_REQUIRED: FieldMessage = ['Password is required.', 'Enter the password already registered for this account.'];
+const PASSWORD_TOO_LONG: FieldMessage = ['The password you entered is too long.', `Use at most ${LOGIN_PASSWORD_MAX} characters.`];
+const NETWORK_ERROR = 'Unable to log in. Please check your connection and try again.';
 
 /** Shown when a non-staff account somehow gets a session on the administrator login page. */
 const ADMIN_ONLY_MESSAGE = 'This login is for AIP&T administrators only. Clients can log in at the client portal.';
@@ -37,18 +54,47 @@ function normalizeLogin(value: string): { login: string; isEmail: boolean; valid
   const trimmed = value.trim();
   const isEmail = trimmed.includes('@');
   const login = isEmail ? trimmed.toLowerCase() : trimmed;
-  return { login, isEmail, valid: isEmail ? validEmail.test(login) : PORTAL_USERNAME.test(login) };
+  return { login, isEmail, valid: isEmail ? validEmail.test(login) && login.length <= LOGIN_EMAIL_MAX : PORTAL_USERNAME.test(login) };
+}
+
+/** The login field's error, or null when it is valid. */
+function loginFieldError(value: string, portal: LoginPortal): FieldMessage | null {
+  const { login, valid } = normalizeLogin(value);
+  if (!login) return PORTAL_TEXT[portal].requiredLogin;
+  if (login.length > LOGIN_EMAIL_MAX) return LOGIN_TOO_LONG;
+  return valid ? null : PORTAL_TEXT[portal].invalidLogin;
+}
+
+/** The password field's error, or null when it is valid (spaces are kept: they can be part of a password). */
+function passwordFieldError(password: string): FieldMessage | null {
+  if (password.length === 0) return PASSWORD_REQUIRED;
+  if (password.length > LOGIN_PASSWORD_MAX) return PASSWORD_TOO_LONG;
+  return null;
+}
+
+function FieldError({ id, message }: { id: string; message: FieldMessage }) {
+  return (
+    <p className="validation" id={id}>
+      <b>!</b>
+      <span>
+        <strong>{message[0]}</strong>
+        <small>{message[1]}</small>
+      </span>
+    </p>
+  );
 }
 
 type Modal =
   | { type: 'locked'; email: string }
-  | { type: 'invalid'; remaining: number | null }
+  | { type: 'invalid'; remaining: number | null; isEmail: boolean }
   | { type: 'status'; message: string };
 
 export function LoginForm({ portal }: { portal: LoginPortal }) {
   const text = PORTAL_TEXT[portal];
   const router = useRouter();
   const requestPending = useRef(false);
+  const loginInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -73,19 +119,19 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
     }
   }, []);
 
-  const emailError = submitted && !normalizeLogin(email).valid;
-  const passwordError = submitted && password.length === 0;
+  const emailError = submitted ? loginFieldError(email, portal) : null;
+  const passwordError = submitted ? passwordFieldError(password) : null;
 
   async function requestUnblock(lockedEmail: string) {
     if (unblockState === 'sending' || unblockState === 'sent') return;
     setUnblockState('sending');
     try {
-      await fetch('/api/auth/unblock-request', {
+      const response = await fetch('/api/auth/unblock-request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: lockedEmail }),
       });
-      setUnblockState('sent');
+      setUnblockState(response.ok ? 'sent' : 'error');
     } catch {
       setUnblockState('error');
     }
@@ -113,8 +159,13 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
     setSubmitted(true);
     setServerError('');
 
-    const { login: normalizedLogin, isEmail, valid } = normalizeLogin(email);
-    if (!valid || password.length === 0) return;
+    const loginInvalid = loginFieldError(email, portal) !== null;
+    if (loginInvalid || passwordFieldError(password)) {
+      // Move the cursor (and the screen) to the first field that needs fixing.
+      (loginInvalid ? loginInput : passwordInput).current?.focus();
+      return;
+    }
+    const { login: normalizedLogin, isEmail } = normalizeLogin(email);
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -227,13 +278,14 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
 
       if (response.status === 401 && code === 'invalid_credentials') {
         const remaining = body.attempts_remaining == null ? null : Number(body.attempts_remaining);
-        setModal({ type: 'invalid', remaining });
+        setModal({ type: 'invalid', remaining, isEmail });
         return;
       }
 
       setServerError(body.error || 'Unable to log in. Please try again.');
-    } catch (caught) {
-      setServerError(caught instanceof Error ? caught.message : 'Unable to log in. Please try again.');
+    } catch {
+      // Network failure or an unexpected reply: never show the browser's raw error text.
+      setServerError(NETWORK_ERROR);
     } finally {
       requestPending.current = false;
       setBusy(false);
@@ -256,6 +308,9 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6.5 8.5-6.5" /></svg></span>
             <input
               id="email"
+              ref={loginInput}
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? 'email-error' : undefined}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder={text.loginPlaceholder}
@@ -265,15 +320,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
               spellCheck={false}
             />
           </div>
-          {emailError && (
-            <p className="validation">
-              <b>!</b>
-              <span>
-                <strong>{text.invalidLogin[0]}</strong>
-                <small>{text.invalidLogin[1]}</small>
-              </span>
-            </p>
-          )}
+          {emailError && <FieldError id="email-error" message={emailError} />}
 
           <label htmlFor="password">
             Password <em>*</em>
@@ -282,6 +329,9 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
             <input
               id="password"
+              ref={passwordInput}
+              aria-invalid={passwordError ? true : undefined}
+              aria-describedby={passwordError ? 'password-error' : undefined}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
@@ -299,15 +349,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
                 : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="3" /></svg>}
             </button>
           </div>
-          {passwordError && (
-            <p className="validation">
-              <b>!</b>
-              <span>
-                <strong>Password is required.</strong>
-                <small>Enter the password already registered for this account.</small>
-              </span>
-            </p>
-          )}
+          {passwordError && <FieldError id="password-error" message={passwordError} />}
 
           <div className="form-options">
             <span />
@@ -318,7 +360,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             {busy ? 'Logging in…' : 'Login'}
           </button>
 
-          {((submitted && (emailError || passwordError)) || serverError) && (
+          {(emailError || passwordError || serverError) && (
             <p className="trouble">
               {serverError || 'Please check your details and try again.'}
             </p>
@@ -408,9 +450,15 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <div className="approval-modal-icon">!</div>
             <h2 id="invalid-title">Invalid credentials</h2>
             <p>
-              {modal.remaining === null
-                ? 'The email, username or password is incorrect.'
-                : `The email, username or password is incorrect. You have ${modal.remaining} attempt${modal.remaining === 1 ? '' : 's'} remaining before your account is locked.`}
+              {(() => {
+                // Client page: name only what was typed (email by default; a username only with Laravel sign-in).
+                const incorrect = portal === 'client'
+                  ? `The ${modal.isEmail ? 'email' : 'username'} or password is incorrect.`
+                  : 'The email, username or password is incorrect.';
+                return modal.remaining === null
+                  ? incorrect
+                  : `${incorrect} You have ${modal.remaining} attempt${modal.remaining === 1 ? '' : 's'} remaining before your account is locked.`;
+              })()}
             </p>
             <button type="button" onClick={closeModal}>
               Try again
