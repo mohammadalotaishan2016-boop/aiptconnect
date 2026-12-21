@@ -1,15 +1,17 @@
 import { clientPermissionResponse, actionForRequest } from '../_shared/client-permissions.ts';
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle";
 import { getSignedUrl } from "https://esm.sh/@aws-sdk/s3-request-presigner@3.637.0?target=deno&bundle";
+// S3 is created only when a document action needs it, so DB-only routes work without the AWS secrets.
+import { bucket, documentStorageError, getS3 } from "../_shared/document-storage.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const types: Record<string, string> = { pdf: "application/pdf", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", svg: "image/svg+xml" };
 const allowed = new Set(Object.values(types));
-const s3 = new S3Client({ region: Deno.env.get("AWS_REGION")!, credentials: { accessKeyId: Deno.env.get("AWS_ACCESS_KEY_ID")!, secretAccessKey: Deno.env.get("AWS_SECRET_ACCESS_KEY")! } });
-const bucket = Deno.env.get("AWS_S3_BUCKET")!;
-async function awsDocumentMetadata(key: string | null) {
+/** For best-effort S3 work (metadata, deleting replaced files): null when document storage is not configured. */
+const optionalS3 = () => { try { return getS3(); } catch { return null; } };
+async function awsDocumentMetadata(s3: ReturnType<typeof getS3>, key: string | null) {
   if (!key) return null;
   try {
     const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -60,11 +62,13 @@ async function listNotificationRows(db: ReturnType<typeof createClient>, select:
 }
 
 async function addAwsMetadata(rows: Array<Record<string, any>>) {
+  const s3 = optionalS3();
+  if (!s3) return rows.map(item => ({ ...item, aws_metadata: null }));
   const enriched: Array<Record<string, any>> = [];
   const batchSize = 40;
   for (let start = 0; start < rows.length; start += batchSize) {
     const batch = rows.slice(start, start + batchSize);
-    enriched.push(...await Promise.all(batch.map(async item => ({ ...item, aws_metadata: await awsDocumentMetadata(item.document_key) }))));
+    enriched.push(...await Promise.all(batch.map(async item => ({ ...item, aws_metadata: await awsDocumentMetadata(s3, item.document_key) }))));
   }
   return enriched;
 }
@@ -96,16 +100,20 @@ Deno.serve(async (request) => {
   try {
     const denied = await clientPermissionResponse(db, user.id, 'notifications', actionForRequest(request), cors); if (denied) return denied;
     // Server-side S3 upload avoids the browser-to-S3 CORS preflight entirely.
-    if (request.method === "POST" && last === "upload") { const form = await request.formData(), file = form.get("file"); if (!(file instanceof File)) return json({ error: "Select a document to upload." }, 400); const extension = file.name.split(".").pop()?.toLowerCase() ?? "", type = allowed.has(file.type) ? file.type : types[extension]; if (!type || file.size < 1 || file.size > 10485760) return json({ error: "Upload one PDF, DOC, DOCX, XLS, XLSX, JPG, PNG, or SVG file up to 10MB." }, 400); const key = `notifications/${crypto.randomUUID()}/${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`; await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: new Uint8Array(await file.arrayBuffer()), ContentType: type })); return json({ key, document_name: file.name, document_size: file.size, document_type: type }, 201); }
-    if (request.method === "GET" && last === "download-url" && id) { const { data } = await db.from("notifications").select("document_key").eq("id", id).is("deleted_at", null).maybeSingle(); if (!data?.document_key) return json({ error: "Document not found." }, 404); return json({ url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: data.document_key }), { expiresIn: 300 }) }); }
+    if (request.method === "POST" && last === "upload") { const form = await request.formData(), file = form.get("file"); if (!(file instanceof File)) return json({ error: "Select a document to upload." }, 400); const extension = file.name.split(".").pop()?.toLowerCase() ?? "", type = allowed.has(file.type) ? file.type : types[extension]; if (!type || file.size < 1 || file.size > 10485760) return json({ error: "Upload one PDF, DOC, DOCX, XLS, XLSX, JPG, PNG, or SVG file up to 10MB." }, 400); const key = `notifications/${crypto.randomUUID()}/${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`; await getS3().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: new Uint8Array(await file.arrayBuffer()), ContentType: type })); return json({ key, document_name: file.name, document_size: file.size, document_type: type }, 201); }
+    if (request.method === "GET" && last === "download-url" && id) { const { data } = await db.from("notifications").select("document_key").eq("id", id).is("deleted_at", null).maybeSingle(); if (!data?.document_key) return json({ error: "Document not found." }, 404); return json({ url: await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: bucket, Key: data.document_key }), { expiresIn: 300 }) }); }
     // Notification rows are a shared catalog. Clients can view; only administrators manage it.
     if (request.method === "GET") { const manage = new URL(request.url).searchParams.get("manage") === "true"; if (profile.role === "client" && manage) return json({ error: "Administrator access is required to manage notifications." }, 403); const records = await listNotificationRows(db, select, null); const activeCountryRecords = records.map(record => ({ ...record, countries: (record.countries ?? []).filter((entry: { country?: { deleted_at?: string | null } | null }) => entry.country != null && entry.country.deleted_at == null) })); return json(await addAwsMetadata(activeCountryRecords)); }
     if (request.method === "POST") { const { country_ids, ...record } = validate(await request.json()); const { data, error } = await db.from("notifications").insert(record).select().single(); if (error) throw error; await db.from("notification_countries").insert(country_ids.map((country_id) => ({ notification_id: data.id, country_id }))); await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "notification", entity_id: data.id, action: "create", after_data: data }); const { data: created } = await db.from("notifications").select(select).eq("id", data.id).single(); return json(created, 201); }
     const notificationId = last === "notifications" ? null : last; if (!notificationId) return json({ error: "Notification id is required." }, 400); const { data: before } = await db.from("notifications").select("*").eq("id", notificationId).is("deleted_at", null).maybeSingle(); if (!before) return json({ error: "Notification not found." }, 404);
-    if (request.method === "PUT") { const { country_ids, ...record } = validate(await request.json()); const { data, error } = await db.from("notifications").update(record).eq("id", notificationId).select().single(); if (error) throw error; await db.from("notification_countries").delete().eq("notification_id", notificationId); await db.from("notification_countries").insert(country_ids.map((country_id) => ({ notification_id: notificationId, country_id }))); if (before.document_key && record.document_key !== before.document_key) await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: before.document_key })); await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "notification", entity_id: notificationId, action: "update", before_data: before, after_data: data }); const { data: updated } = await db.from("notifications").select(select).eq("id", notificationId).single(); return json(updated); }
-    if (request.method === "DELETE") { await db.from("notifications").update({ deleted_at: new Date().toISOString() }).eq("id", notificationId); if (before.document_key) await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: before.document_key })); await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "notification", entity_id: notificationId, action: "delete", before_data: before }); return new Response(null, { status: 204, headers: cors }); }
+    if (request.method === "PUT") { const { country_ids, ...record } = validate(await request.json()); const { data, error } = await db.from("notifications").update(record).eq("id", notificationId).select().single(); if (error) throw error; await db.from("notification_countries").delete().eq("notification_id", notificationId); await db.from("notification_countries").insert(country_ids.map((country_id) => ({ notification_id: notificationId, country_id }))); if (before.document_key && record.document_key !== before.document_key) await optionalS3()?.send(new DeleteObjectCommand({ Bucket: bucket, Key: before.document_key })); await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "notification", entity_id: notificationId, action: "update", before_data: before, after_data: data }); const { data: updated } = await db.from("notifications").select(select).eq("id", notificationId).single(); return json(updated); }
+    if (request.method === "DELETE") { await db.from("notifications").update({ deleted_at: new Date().toISOString() }).eq("id", notificationId); if (before.document_key) await optionalS3()?.send(new DeleteObjectCommand({ Bucket: bucket, Key: before.document_key })); await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "notification", entity_id: notificationId, action: "delete", before_data: before }); return new Response(null, { status: 204, headers: cors }); }
     return json({ error: "Method not allowed." }, 405);
   } catch (cause) {
+    if (cause instanceof Error && cause.message.startsWith("Document storage is not configured")) {
+      const { status, message } = documentStorageError(cause, "notifications/");
+      return json({ error: message }, status);
+    }
     const error = cause as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } };
     if (error.name === "NoSuchBucket" || /specified bucket does not exist/i.test(error.message ?? "")) {
       return json({ error: "The configured AWS S3 bucket could not be found. Verify AWS_S3_BUCKET and AWS_REGION in the Notifications function secrets." }, 502);
