@@ -1960,3 +1960,7 @@ Client + administrator login (`/login`, `/login-admin`): 38/40 PASS — validati
 **Tests:** dev now serves chunks `no-store, must-revalidate`; user cleared the cache once ("Empty Cache and Hard Reload") and client login works. Do NOT use "Clear site data" (wipes the device id -> new-device approval).
 **Note:** the same `next.config.mjs` edit is also uncommitted in the working tree on `task/client-loading-animation` (identical to `9fb02ca`, merges cleanly). Dev server was restarted with a clean `.next-dev` on port 3002.
 **Open / next:** merge `task/client-loading-animation` and `task/dev-cache-header` when ready (nothing pushed); `git stash pop` on `task/client-dashboard-fixes` restores its unrelated backend changes (`stash@{0}`); ESLint has no `eslint.config.*` (pre-existing, `npx eslint` cannot run).
+
+## Dev server lock clash (2026-12-22)
+**Cause:** `npm run dev -- -p 3002` failed with "Another next dev is already using .next-dev (process 19712)": an earlier Claude session had left `next dev` running in the background (Git Bash), so the user's terminal could not start its own. No code bug.
+**Fix:** stopped that background server (process tree 38388 -> 19712) and removed the stale `frontend/.next-dev.lock`. No code changed. **Rule:** Claude should not leave a background `next dev` running at the end of a session.

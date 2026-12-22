@@ -87,6 +87,12 @@ export default function config(phase) {
   if (phase === PHASE_DEVELOPMENT_SERVER) {
     refuseProductionSupabaseInDev();
     claimDevBuildFolder(nextConfig.distDir);
+    // Dev only: no year-long cache for built files. Dev file names do not change between builds, so a browser would
+    // keep old code after a rebuild or restart ("Cannot read properties of undefined (reading 'call')").
+    return {
+      ...nextConfig,
+      headers: async () => (await nextConfig.headers()).filter((rule) => rule.source !== '/_next/static/:path*'),
+    };
   }
   return nextConfig;
 }
