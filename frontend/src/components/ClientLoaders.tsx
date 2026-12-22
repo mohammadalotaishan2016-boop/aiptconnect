@@ -9,6 +9,12 @@ import styles from './ClientLoaders.module.css';
 
 const LOGO_SRC = '/images/aipt-loading-logo.png';
 
+// Fetch the logo before it is needed (client sign-in and client pages only). Otherwise the image is only requested
+// when the skeleton appears, and on a fast load the skeleton is gone before it arrives (the logo never shows).
+if (typeof window !== 'undefined' && /^\/(login|client-dashboard)(\/|$)/.test(window.location.pathname)) {
+  new Image().src = LOGO_SRC;
+}
+
 type ClientLogoLoaderProps = {
   /** Screen-reader text. Without it the logo is decorative (use inside an existing role="status"). */
   label?: string;
