@@ -1858,3 +1858,13 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 - Confirm Password shown and checked on both tabs.
 **Tests:** `tsc` 0. Browser checks on localhost:3002/register (user's server; every Laravel/Supabase call intercepted, nothing written) 28/28 PASS: empty form messages, cursor, aria, bad email/phone, mismatch, password with name, network down (3 paths), double click = 1 request, pop-up errors, Existing Client confirm password.
 **Open:** Country picker button has no `aria-invalid` (custom picker; error text is inside the same label).
+
+## Client forgot-password form validation (2026-12-22, user approved plan; branch `task/client-forgot-password-validation`)
+**Fixed** (`frontend/app/forgot-password/page.tsx`):
+- `noValidate`: our messages instead of the browser bubble.
+- Field errors under the email box: "Email is required." / "Enter a valid email address." / "Email must be at most 255 characters." (server limit); red field, `aria-invalid` / `aria-describedby`, cursor back on the field; error updates as the user types.
+- If sessionStorage is blocked, the page still goes to /reset-password (that page asks for the email).
+- Envelope icon is the login page's SVG (no emoji).
+**Reuse:** new `src/components/AuthFieldParts.tsx` (`FieldError`, `FieldMessage`, `EmailIcon`) moved out of `LoginForm.tsx`; both pages use it.
+**Tests:** `tsc` 0. Browser checks on localhost:3002 (forgot-password API mocked, no email sent): forgot-password 15/15 PASS (empty, abc, too long, error clears, network down, 429, success -> /reset-password with email filled); login regression 13/13 PASS.
+**Not tested:** blocked-storage path (code reviewed only).
