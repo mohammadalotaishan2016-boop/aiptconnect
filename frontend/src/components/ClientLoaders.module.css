@@ -1,0 +1,107 @@
+/*
+ * Client portal loading animations (ClientLoaders.tsx). Scoped to this module; colors only from
+ * app/client-theme.css tokens. The logo keeps its own pixels: the provided PNG is shown once per
+ * circle and each copy is clipped to that circle (centres measured on the 392 x 90 source image).
+ */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Main logo loader */
+.logo {
+  position: relative;
+  display: block;
+  width: min(392px, 100%);
+  aspect-ratio: 392 / 90;
+  margin: 0 auto;
+}
+
+.logoCircle {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: client-logo-bounce 1.4s ease-in-out infinite;
+}
+
+.logoCircle:nth-child(1) { clip-path: ellipse(10.6% 46% at 10.97% 50%); animation-delay: 0s; }
+.logoCircle:nth-child(2) { clip-path: ellipse(10.6% 46% at 30.61% 50%); animation-delay: .12s; }
+.logoCircle:nth-child(3) { clip-path: ellipse(10.6% 46% at 50.38% 50%); animation-delay: .24s; }
+.logoCircle:nth-child(4) { clip-path: ellipse(10.6% 46% at 69.9% 50%); animation-delay: .36s; }
+.logoCircle:nth-child(5) { clip-path: ellipse(10.6% 46% at 89.41% 50%); animation-delay: .48s; }
+
+@keyframes client-logo-bounce {
+  0%, 40%, 100% { transform: translateY(0); }
+  20% { transform: translateY(-14%); }
+}
+
+/* Centred over the dashboard skeleton (ClientDashboardSkeleton) */
+.logoOverlay {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: min(456px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 32px;
+  border-radius: 14px;
+  background: var(--client-surface);
+  box-shadow: 0 8px 24px var(--client-shadow);
+  transform: translate(-50%, -50%);
+}
+
+/* Inline (ClientShell access check) */
+.logoInline {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: 32px 16px;
+}
+
+/* Small three-dot loader inside dashboard boxes */
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: client-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.dot:nth-child(1) { background: var(--client-on-primary); animation-delay: 0s; }
+.dot:nth-child(2) { background: var(--client-primary-border); animation-delay: .15s; }
+.dot:nth-child(3) { background: var(--client-primary-soft); animation-delay: .3s; }
+
+.dotsSmall { gap: 4px; }
+.dotsSmall .dot { width: 5px; height: 5px; }
+
+/* Below the centred card label, inside the card circle; the card keeps its size */
+.dotsInCard {
+  position: absolute;
+  top: calc(50% + 30px);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+}
+
+@keyframes client-dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logoCircle,
+  .dot { animation: none; }
+}

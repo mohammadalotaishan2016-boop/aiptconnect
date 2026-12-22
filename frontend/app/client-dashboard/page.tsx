@@ -3,6 +3,7 @@ import { safeLocalStorage } from '../../src/lib/safe-storage';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ClientDashboardSupportChat from '../../src/components/ClientDashboardSupportChat';
+import { ClientBoxLoader } from '../../src/components/ClientLoaders';
 import { clientLogoSrc, isDashboardLanguage } from '../../src/components/ClientDashboardLanguageSelector';
 import type { DashboardLanguage } from '../../src/components/ClientDashboardLanguageSelector';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
@@ -262,6 +263,7 @@ export default function ClientDashboardPage() {
             <span>{uiLabels.tutorial}</span>
           </button> : <span className="client-home-tutorial-link is-unavailable" aria-label={`${translatedLabels[key]?.[language] || displayLabels[key] || label} ${uiLabels.tutorial}: ${tutorialStatus}`}>
             <span>{uiLabels.tutorial}</span>
+            {!tutorialsLoaded && <ClientBoxLoader size="small" />}
           </span>}
           {cardUpdates[key]?.count > 0 && <span className="client-home-update-bell" role="status" title={`${cardUpdates[key].count} ${uiLabels.newUpdates}`} aria-label={`${cardUpdates[key].count} ${uiLabels.newUpdates}`}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
@@ -270,6 +272,7 @@ export default function ClientDashboardPage() {
         </div>
         {cardDisabled ? <button type="button" className="client-home-card is-disabled" disabled aria-disabled="true" aria-label={`${translatedLabels[key]?.[language] || displayLabels[key] || label}: ${showComingSoon ? uiLabels.comingSoon : uiLabels.unavailable}`} title={showComingSoon ? uiLabels.comingSoon : uiLabels.unavailable}>
           <span className="client-home-card-label" lang={language}>{translatedLabels[key]?.[language] || displayLabels[key] || label}</span>
+          {!cardSettingsLoaded && <ClientBoxLoader inCard />}
         </button> : <Link href={href} className="client-home-card" aria-label={translatedLabels[key]?.[language] || displayLabels[key] || label}>
           <span className="client-home-card-label" lang={language}>{translatedLabels[key]?.[language] || displayLabels[key] || label}</span>
         </Link>}

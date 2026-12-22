@@ -9,6 +9,7 @@ import AccountMenu from './AccountMenu';
 import ClientDashboardLanguageSelector, { clientLogoSrc, isDashboardLanguage } from './ClientDashboardLanguageSelector';
 import type { DashboardLanguage } from './ClientDashboardLanguageSelector';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
+import { ClientLogoLoader } from './ClientLoaders';
 import { clearClientCompanyCache, readClientCompany, writeClientCompany } from '../lib/client-company-cache';
 import { LARAVEL_SESSION_ENDED } from '../lib/auth/laravel-session';
 import { CLIENT_ACCESS_HINT_KEY, endBrowserSession } from '../lib/auth/end-session';
@@ -214,7 +215,9 @@ export default function ClientShell({ children }: { children: React.ReactNode })
           </button>
         </aside>
         <main className="client-main client-home-content">
-          {accessState === 'checking' && <section className="client-access-state">{shellText.checking}</section>}
+          {accessState === 'checking' && (pathname === '/client-dashboard'
+            ? <ClientLogoLoader label={shellText.checking} />
+            : <section className="client-access-state">{shellText.checking}</section>)}
           {accessState === 'denied' && <section className="client-access-state client-error">{shellText.denied}</section>}
           {accessState === 'allowed' && (!readableDashboardRoutes[pathname] || (cardRouteGate.pathname === pathname && cardRouteGate.state === 'allowed')) && children}
           {accessState === 'allowed' && readableDashboardRoutes[pathname] && (cardRouteGate.pathname !== pathname || cardRouteGate.state === 'checking') && <section className="client-access-state">Checking dashboard card availability...</section>}

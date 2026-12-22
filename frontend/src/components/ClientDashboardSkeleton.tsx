@@ -1,9 +1,14 @@
+'use client';
 /**
  * Placeholder shaped like the client dashboard (header + 8 cards). Shown while the client portal code
  * (AdminAppShell) or the client's permissions (ClientPermissions) load, so the wait looks like one page.
+ * On /client-dashboard the bouncing AIP&T logo (ClientLogoLoader) is centred over the cards.
  * With `error` it keeps the same frame and shows the message with "Try again" / "Sign out" instead of the cards.
  * Styles: `.client-dashboard-skeleton` in app/client-home.css; colors and buttons from app/client-theme.css.
  */
+import { usePathname } from 'next/navigation';
+import { ClientLogoLoader } from './ClientLoaders';
+
 type ClientDashboardSkeletonProps = {
   error?: string;
   onRetry?: () => void;
@@ -12,6 +17,7 @@ type ClientDashboardSkeletonProps = {
 };
 
 export default function ClientDashboardSkeleton({ error, onRetry, onSignOut, busy = false }: ClientDashboardSkeletonProps) {
+  const pathname = usePathname();
   if (error) {
     return (
       <section className="client-dashboard-skeleton is-error">
@@ -36,6 +42,7 @@ export default function ClientDashboardSkeleton({ error, onRetry, onSignOut, bus
       <div className="client-dashboard-skeleton-panel" aria-hidden="true">
         {Array.from({ length: 8 }, (_, index) => <span key={index} className="client-dashboard-skeleton-card" />)}
       </div>
+      {pathname === '/client-dashboard' && <ClientLogoLoader variant="overlay" />}
     </section>
   );
 }
