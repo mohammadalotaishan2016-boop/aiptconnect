@@ -2,15 +2,13 @@
 
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
-import { EmailIcon, FieldError, type FieldMessage } from '../../src/components/AuthFieldParts';
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import { AUTH_FIELD_MAX as FIELD_MAX, AuthField, EmailIcon, type FieldMessage } from '../../src/components/AuthFieldParts';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PASSWORD_RULES, PASSWORD_RULES_MESSAGE, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 import { safeSessionStorage as storage } from '../../src/lib/safe-storage';
 
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Same limit as /api/auth/reset-password (email, code) and the password rules (password). */
-const FIELD_MAX = 255;
 const RESET_EMAIL_KEY = 'aipt-password-reset-email';
 const RESET_FAILED = 'Unable to reset your password right now. Please try again.';
 
@@ -140,18 +138,14 @@ export default function ResetPasswordPage() {
     }
   };
 
-  /** Props shared by the four inputs: value, change handler, ref, aria and the length limit. */
-  const fieldProps = (key: FieldKey) => ({
+  /** Props shared by the four fields: id, value, change handler, ref and error. */
+  const field = (key: FieldKey) => ({
     id: `rp-${key}`,
-    ref: (element: HTMLInputElement | null) => { inputs.current[key] = element; },
+    inputRef: (element: HTMLInputElement | null) => { inputs.current[key] = element; },
     value: values[key],
-    onChange: (event: ChangeEvent<HTMLInputElement>) => change(key, event.target.value),
-    maxLength: FIELD_MAX,
-    'aria-invalid': errors[key] ? true : undefined,
-    'aria-describedby': errors[key] ? `rp-${key}-error` : undefined,
+    onChange: (event: { target: { value: string } }) => change(key, event.target.value),
+    error: errors[key],
   });
-  const fieldClass = (key: FieldKey) => `field ${errors[key] ? 'invalid' : ''}`;
-  const fieldError = (key: FieldKey) => errors[key] && <FieldError id={`rp-${key}-error`} message={errors[key]} />;
 
   return (
     <main className="auth-page auth-centered">
@@ -162,36 +156,25 @@ export default function ResetPasswordPage() {
             <p>If an account uses this email, we sent it a verification code. Enter the code and choose a new password.</p>
           </header>
 
-          <label htmlFor="rp-email">Email Address <em>*</em></label>
-          <div className={fieldClass('email')}>
-            <EmailIcon />
-            <input {...fieldProps('email')} placeholder="Enter your email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} />
-          </div>
-          {fieldError('email')}
+          <AuthField {...field('email')} label="Email Address" icon={<EmailIcon />} placeholder="Enter your email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} />
 
-          <label htmlFor="rp-code">Verification Code <em>*</em></label>
-          <div className={fieldClass('code')}>
-            <input {...fieldProps('code')} placeholder="Enter or paste the code from the email" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} />
-          </div>
-          {fieldError('code')}
+          <AuthField {...field('code')} label="Verification Code" placeholder="Enter or paste the code from the email" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} />
 
-          <label htmlFor="rp-password">New Password <em>*</em></label>
-          <div className={fieldClass('password')}>
-            <input {...fieldProps('password')} placeholder="Create a new password" type={shown ? 'text' : 'password'} autoComplete="new-password" />
-            <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((value) => !value)}>{shown ? 'Hide' : 'Show'}</button>
-          </div>
-          {fieldError('password')}
+          <AuthField
+            {...field('password')}
+            label="New Password"
+            placeholder="Create a new password"
+            type={shown ? 'text' : 'password'}
+            autoComplete="new-password"
+            trailing={<button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((value) => !value)}>{shown ? 'Hide' : 'Show'}</button>}
+          />
           <ul className="password-rules">
             {PASSWORD_RULES.map((rule, index) => (
               <li key={rule} className={ruleChecks[index] ? 'pass' : ''}>{rule}</li>
             ))}
           </ul>
 
-          <label htmlFor="rp-confirmation">Confirm New Password <em>*</em></label>
-          <div className={fieldClass('confirmation')}>
-            <input {...fieldProps('confirmation')} placeholder="Repeat the new password" type={shown ? 'text' : 'password'} autoComplete="new-password" />
-          </div>
-          {fieldError('confirmation')}
+          <AuthField {...field('confirmation')} label="Confirm New Password" placeholder="Repeat the new password" type={shown ? 'text' : 'password'} autoComplete="new-password" />
 
           {error && <p className="trouble" role="alert">{error}</p>}
 

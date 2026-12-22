@@ -1,100 +1,10 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import Link from 'next/link';
-import { AuthCard } from '../../../src/components/AuthCard';
-import { FormEvent, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { getSupabaseBrowserClient } from '../../../src/lib/supabase/browser';
-import { safeSessionStorage } from '../../../src/lib/safe-storage';
-
+/**
+ * Old email-code step (code here, then a new password on /change-password). Nothing links here any more: the reset
+ * is one step on /reset-password for every account type, and /change-password now needs the current password.
+ * Old bookmarks land on /reset-password (user decision 4a, 2026-12-22).
+ */
 export default function RecoveryOtpPage() {
-  const router = useRouter();
-  const inputs = useRef<Array<HTMLInputElement | null>>([]);
-  const [digits, setDigits] = useState(['', '', '', '', '', '']);
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const saved = safeSessionStorage.get('aipt-password-reset-email');
-    if (!saved) {
-      router.replace('/forgot-password');
-    } else {
-      setEmail(saved);
-      inputs.current[0]?.focus();
-    }
-  }, [router]);
-
-  const update = (index: number, value: string) => {
-    const next = [...digits];
-    next[index] = value.replace(/\D/g, '').slice(-1);
-    setDigits(next);
-    if (next[index] && index < 5) inputs.current[index + 1]?.focus();
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const token = digits.join('');
-    if (token.length !== 6 || !email) {
-      setError('Enter the six-digit code from your email.');
-      return;
-    }
-
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setError('Supabase is not configured.'); return; }
-
-    setBusy(true);
-    setError('');
-    try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
-      if (verifyError) throw verifyError;
-      router.replace('/change-password');
-    } catch {
-      setError('That code is invalid or expired. Request a new code and try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <main className="auth-page auth-centered">
-      <AuthCard>
-        <form className="otp-form" onSubmit={submit}>
-          <header>
-            <h1>Verify your email</h1>
-            <p>Enter the six-digit code sent to</p>
-            <b>{email}</b>
-          </header>
-
-          <div className="otp-boxes">
-            {digits.map((digit, index) => (
-              <input
-                key={index}
-                ref={(element) => { inputs.current[index] = element; }}
-                value={digit}
-                inputMode="numeric"
-                autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                aria-label={`Verification digit ${index + 1}`}
-                onChange={(event) => update(index, event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Backspace' && !digits[index] && index > 0)
-                    inputs.current[index - 1]?.focus();
-                }}
-              />
-            ))}
-          </div>
-
-          {error && <p className="trouble" role="alert">{error}</p>}
-
-          <button className="primary-button" disabled={busy}>
-            {busy ? 'Verifying…' : 'Verify code'}
-          </button>
-
-          <p className="access">
-            <Link href="/forgot-password">Use a different email</Link>
-          </p>
-        </form>
-      </AuthCard>
-    </main>
-  );
+  redirect('/reset-password');
 }
