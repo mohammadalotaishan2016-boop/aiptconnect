@@ -12,6 +12,7 @@ import DeviceApprovalBanner from './DeviceApprovalBanner';
 import { clearClientCompanyCache, readClientCompany, writeClientCompany } from '../lib/client-company-cache';
 import { LARAVEL_SESSION_ENDED } from '../lib/auth/laravel-session';
 import { CLIENT_ACCESS_HINT_KEY, endBrowserSession } from '../lib/auth/end-session';
+import { safeSessionStorage } from '../lib/safe-storage';
 import { LOGIN_PATHS } from '../lib/auth/role-routing';
 
 const ClientAutoTranslator = dynamic(() => import('./ClientAutoTranslator'), { ssr: false });
@@ -67,7 +68,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   const [email, setEmail] = useState('');
   const [userId, setUserId] = useState('');
   const [accessState, setAccessState] = useState<'checking' | 'allowed' | 'denied'>(() => {
-    if (typeof window !== 'undefined' && window.sessionStorage.getItem(CLIENT_ACCESS_HINT_KEY) === '1') return 'allowed';
+    if (typeof window !== 'undefined' && safeSessionStorage.get(CLIENT_ACCESS_HINT_KEY) === '1') return 'allowed';
     return 'checking';
   });
   const [language, setLanguage] = useState<DashboardLanguage>('en');
@@ -100,7 +101,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         router.replace(LOGIN_PATHS.client);
         return;
       }
-      window.sessionStorage.setItem(CLIENT_ACCESS_HINT_KEY, '1');
+      safeSessionStorage.set(CLIENT_ACCESS_HINT_KEY, '1');
       setAccessState('allowed');
       if (await loadCompanyName(data.user.id, setCompanyName) === 'ended') {
         // Laravel token revoked/expired for a Laravel-login session: end the session (same as middleware expiry).
@@ -139,8 +140,8 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         if (!response.ok) throw new Error(body.error || 'Unable to update read status.');
         window.dispatchEvent(new CustomEvent('aipt-client-dashboard-update-read', { detail: category }));
       } catch (cause) {
-        if (!window.sessionStorage.getItem(warnedKey)) {
-          window.sessionStorage.setItem(warnedKey, '1');
+        if (!safeSessionStorage.get(warnedKey)) {
+          safeSessionStorage.set(warnedKey, '1');
           console.warn('Could not save the client dashboard read status:', cause);
         }
       }

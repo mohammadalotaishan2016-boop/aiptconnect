@@ -112,8 +112,9 @@ export async function fetchSupabaseFunction(path: string, init: RequestInit & { 
         if (supabase) {
           await supabase.auth.signOut({ scope: 'global' }).catch(() => undefined);
         }
-        window.sessionStorage.clear();
-        window.localStorage.clear();
+        // Blocked storage must not turn this sign-out into a confusing error.
+        try { window.sessionStorage.clear(); } catch { /* storage blocked */ }
+        try { window.localStorage.clear(); } catch { /* storage blocked */ }
       }
     }
     return response;

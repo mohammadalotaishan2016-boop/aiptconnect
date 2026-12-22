@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DashboardPreview } from '../../src/components/DashboardPreview';
 import { fetchSupabaseFunction } from '../../src/lib/supabase/browser';
+import { safeSessionStorage } from '../../src/lib/safe-storage';
 
 type VerifiedInvitation = {
   claim_id: string;
@@ -45,7 +46,7 @@ export default function JoinPage() {
 
   const continueRegistration = () => {
     if (!verified) return;
-    sessionStorage.setItem('aipt-registration-invitation', JSON.stringify(verified));
+    safeSessionStorage.set('aipt-registration-invitation', JSON.stringify(verified));
     router.push('/register?invited=1');
   };
 

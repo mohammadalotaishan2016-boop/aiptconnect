@@ -8,6 +8,7 @@ import { COUNTRIES, countryFlag } from '../../src/lib/countries';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../src/lib/auth/portal-username';
 import { passwordContainsPersonalInfo, passwordRuleChecks } from '../../src/lib/auth/password-rules';
+import { safeSessionStorage } from '../../src/lib/safe-storage';
 
 const REGISTERED_MESSAGE =
   'Registration Successful — Your account has been created and is currently awaiting administrator approval. Please allow up to 24 hours for review.';
@@ -243,7 +244,7 @@ export default function RegisterPage() {
     if (new URLSearchParams(window.location.search).get('invited') !== '1') return;
     try {
       const stored = JSON.parse(
-        sessionStorage.getItem('aipt-registration-invitation') || 'null'
+        safeSessionStorage.get('aipt-registration-invitation') || 'null'
       ) as StoredInvitation | null;
       if (!stored?.claim_id || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stored.email) || !stored.company?.id)
         throw Error();
@@ -253,7 +254,7 @@ export default function RegisterPage() {
       setCompany(stored.company.company_name);
       setVerified(stored.company);
       setClaimId(stored.claim_id);
-      sessionStorage.removeItem('aipt-registration-invitation');
+      safeSessionStorage.remove('aipt-registration-invitation');
     } catch {
       setFormError('Your verified invitation session is missing or expired. Open the invitation link again.');
     }
@@ -471,7 +472,7 @@ export default function RegisterPage() {
         });
         const body = await response.json().catch(() => ({}));
         if (response.ok && body.ok) {
-          sessionStorage.setItem('aipt-auth-message', REGISTERED_MESSAGE);
+          safeSessionStorage.set('aipt-auth-message', REGISTERED_MESSAGE);
           router.replace('/login');
           return;
         }
@@ -515,12 +516,12 @@ export default function RegisterPage() {
       if (!data.user) { setFormError('Registration could not be completed. Please try again.'); return; }
       accountCreated = true;
       if (data.session) await supabase.auth.signOut();
-      sessionStorage.setItem('aipt-auth-message', REGISTERED_MESSAGE);
+      safeSessionStorage.set('aipt-auth-message', REGISTERED_MESSAGE);
       router.replace('/login');
     } catch {
       if (accountCreated) {
         await supabase.auth.signOut().catch(() => undefined);
-        sessionStorage.setItem('aipt-auth-message', 'Your account was created. Please log in after administrator approval.');
+        safeSessionStorage.set('aipt-auth-message', 'Your account was created. Please log in after administrator approval.');
         router.replace('/login');
       } else {
         setFormError(REGISTER_NETWORK_ERROR);

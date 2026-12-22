@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { AuthCard } from '../../src/components/AuthCard';
 import { useRouter } from 'next/navigation';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
+import { safeSessionStorage } from '../../src/lib/safe-storage';
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -85,8 +86,8 @@ export default function ChangePasswordPage() {
         return;
       }
 
-      window.sessionStorage.removeItem('aipt-password-reset-email');
-      window.sessionStorage.setItem('aipt-auth-message', 'Password reset successfully. Please log in with your new password.');
+      safeSessionStorage.remove('aipt-password-reset-email');
+      safeSessionStorage.set('aipt-auth-message', 'Password reset successfully. Please log in with your new password.');
       router.push('/login');
     } finally {
       setBusy(false);

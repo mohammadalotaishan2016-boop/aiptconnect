@@ -7,6 +7,7 @@ import ExternalIntegrationCard from '../../src/components/ExternalIntegrationCar
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
+import { safeSessionStorage } from '../../src/lib/safe-storage';
 
 type LifecycleMetric = {
   count: number;
@@ -147,7 +148,7 @@ async function getSummary(query: URLSearchParams) {
   const body = await response.json().catch(() => ({}));
   if (response.status === 403 && body.error === 'Client access is required.') {
     await supabase.auth.signOut();
-    window.sessionStorage.setItem('aipt-auth-message', 'Client access is required.');
+    safeSessionStorage.set('aipt-auth-message', 'Client access is required.');
     window.location.assign('/login');
     throw Error('Client access is required.');
   }

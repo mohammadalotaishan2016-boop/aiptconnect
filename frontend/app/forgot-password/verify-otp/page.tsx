@@ -5,6 +5,7 @@ import { AuthCard } from '../../../src/components/AuthCard';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../../../src/lib/supabase/browser';
+import { safeSessionStorage } from '../../../src/lib/safe-storage';
 
 export default function RecoveryOtpPage() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function RecoveryOtpPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const saved = window.sessionStorage.getItem('aipt-password-reset-email');
+    const saved = safeSessionStorage.get('aipt-password-reset-email');
     if (!saved) {
       router.replace('/forgot-password');
     } else {
