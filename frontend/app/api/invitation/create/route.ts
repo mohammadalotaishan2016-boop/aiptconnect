@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, createAdminClient } from '../../../../src/lib/supabase/server';
+import { callInviteUserFunction } from '../../../../src/lib/invite-user';
 import { extractIdempotencyKey, checkIdempotencyKey, saveIdempotencyResult, idempotentResponse } from '../../../../src/lib/idempotency';
 
 const ROUTE = '/api/invitation/create';
@@ -26,24 +27,9 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Authentication is required.' }, { status: 401 });
 
   const body = await req.text().catch(() => '{}');
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '');
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()
-    ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!supabaseUrl || !anonKey) return NextResponse.json({ error: 'Service not configured.' }, { status: 503 });
-
-  const upstream = await fetch(`${supabaseUrl}/functions/v1/invite-user`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: JSON.stringify({ ...JSON.parse(body), action: 'create' }),
-  }).catch(() => null);
-
-  if (!upstream) return NextResponse.json({ error: 'Unable to reach the invitation service.' }, { status: 503 });
-  const text = await upstream.text().catch(() => '{}');
+  const upstream = await callInviteUserFunction(session.access_token, { ...JSON.parse(body), action: 'create' });
+  if (upstream.text === null) return NextResponse.json({ error: upstream.error }, { status: upstream.status });
+  const text = upstream.text;
 
   if (idempotencyKey) {
     try {

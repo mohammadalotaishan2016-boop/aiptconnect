@@ -3,6 +3,7 @@ import DataTransfer from '../../src/components/DataTransfer';
 import ActionIcon from '../../src/components/ActionIcon';
 import InviteClientUserModal from '../../src/components/InviteClientUserModal';
 import InviteUserModal from '../../src/components/InviteUserModal';
+import LaravelRegistrationsPanel from '../../src/components/LaravelRegistrationsPanel';
 import DeviceManagementPanel from '../../src/components/DeviceManagementPanel';
 import LaravelLinksPanel from '../../src/components/LaravelLinksPanel';
 import './laravel-links.css';
@@ -469,6 +470,7 @@ export default function UsersPage() {
           </nav>
           {tab === 'invitations' && (
             <div className="invitations-panel">
+              <LaravelRegistrationsPanel onInvited={(message) => { setNotice(message); void loadInvitations(); }} />
               <div className="users-toolbar">
                 <span className="inv-panel-title">User invitations</span>
                 <button type="button" className="users-primary-link" onClick={() => setInviteUserOpen(true)}>+ Invite User</button>

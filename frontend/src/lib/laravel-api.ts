@@ -69,7 +69,7 @@ function externalEndpoint(externalPath: string, suffix: string): string {
  */
 async function laravelSignedRequest(
   config: LaravelConfig,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   url: URL,
   options: { body?: unknown; clientToken?: string; endUserIp?: string | null } = {},
 ): Promise<{ status: number; ok: boolean; body: unknown }> {
@@ -369,7 +369,10 @@ async function laravelClientForm(suffix: string, payload: Record<string, unknown
   }
 }
 
-/** POST /client/register: creates an INACTIVE portal client (AIPT staff approve it in Laravel). */
+/**
+ * POST /client/register: saves a PENDING registration request in Laravel (L5a). No portal client exists until a
+ * Laravel administrator approves it; then an AIPTConnect administrator sends the Supabase invitation.
+ */
 export function laravelClientRegister(input: {
   username: string; email: string; password: string; password_confirmation: string; contact_person: string;
   company_name: string; phone: string; country: string; city: string; address: string; language: 'en' | 'ar';
@@ -389,6 +392,108 @@ export function laravelClientForgotPassword(email: string) {
  */
 export function laravelClientResetPassword(input: { email: string; token: string; password: string; password_confirmation: string }, endUserIp?: string | null) {
   return laravelClientForm('/client/password/reset', input, endUserIp);
+}
+
+// ─── L5a: approved Laravel registrations waiting for the Supabase invitation ─────────────────────────────────────
+
+export type LaravelInvitationStatus = 'awaiting' | 'sent' | 'failed' | 'account_exists' | 'accepted';
+export type LaravelReportedInvitationStatus = Exclude<LaravelInvitationStatus, 'awaiting'>;
+
+export type LaravelApprovedRegistration = {
+  id: number;
+  reference: string;
+  email: string;
+  company_name: string;
+  contact_person: string;
+  country: string | null;
+  city: string | null;
+  approved_at: string | null;
+  invitation_status: LaravelInvitationStatus;
+  invitation_error: string | null;
+  invitation_attempts: number;
+  invitation_updated_at: string | null;
+  supabase_invitation_id: string | null;
+};
+
+const INVITATION_STATUSES: readonly LaravelInvitationStatus[] = ['awaiting', 'sent', 'failed', 'account_exists', 'accepted'];
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/** Keeps only well-formed rows; never trusts the shape of Laravel's JSON. */
+function toApprovedRegistration(row: unknown): LaravelApprovedRegistration | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as Record<string, unknown>;
+  const status = INVITATION_STATUSES.find(value => value === r.invitation_status);
+  if (typeof r.id !== 'number' || !Number.isInteger(r.id) || typeof r.email !== 'string' || !status) return null;
+  return {
+    id: r.id,
+    reference: text(r.reference) ?? `#${r.id}`,
+    email: r.email.trim().toLowerCase(),
+    company_name: text(r.company_name) ?? '',
+    contact_person: text(r.contact_person) ?? '',
+    country: text(r.country),
+    city: text(r.city),
+    approved_at: text(r.approved_at),
+    invitation_status: status,
+    invitation_error: text(r.invitation_error),
+    invitation_attempts: typeof r.invitation_attempts === 'number' ? r.invitation_attempts : 0,
+    invitation_updated_at: text(r.invitation_updated_at),
+    supabase_invitation_id: text(r.supabase_invitation_id),
+  };
+}
+
+function registrationsEndpoint(config: LaravelConfig, suffix: string): URL {
+  const url = clientEndpoint(config, suffix);
+  if (!url) throw new LaravelApiError('LARAVEL_API_PATH must end in /clients to support client registrations.', 503);
+  return url;
+}
+
+/** GET /client/registrations/approved: approved registrations with the given invitation statuses (paginated). */
+export async function laravelApprovedRegistrations(options: {
+  statuses: readonly LaravelInvitationStatus[]; page?: number; perPage?: number; id?: number;
+}): Promise<{ rows: LaravelApprovedRegistration[]; total: number; page: number; lastPage: number }> {
+  const config = laravelConfig();
+  const url = registrationsEndpoint(config, '/client/registrations/approved');
+  url.searchParams.set('invitation_status', options.statuses.join(','));
+  url.searchParams.set('per_page', String(options.perPage ?? 25));
+  url.searchParams.set('page', String(options.page ?? 1));
+  if (options.id) url.searchParams.set('id', String(options.id));
+
+  const body = await signedGetJson(config, url, 'client/registrations/approved');
+  const rows = (Array.isArray(body.data) ? body.data : []).map(toApprovedRegistration).filter(row => row !== null);
+  const meta = (body.meta && typeof body.meta === 'object' ? body.meta : {}) as Record<string, unknown>;
+  const number = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
+  return {
+    rows,
+    total: number(meta.total, rows.length),
+    page: number(meta.current_page, options.page ?? 1),
+    lastPage: number(meta.last_page, 1),
+  };
+}
+
+/**
+ * PUT /client/registrations/{id}/invitation: tells Laravel the Supabase invitation result. Never throws: returns
+ * false when Laravel could not be updated (the next list load reconciles "sent" and "accepted").
+ */
+export async function laravelReportRegistrationInvitation(
+  id: number,
+  report: { status: LaravelReportedInvitationStatus; supabase_invitation_id?: string | null; error?: string | null },
+): Promise<boolean> {
+  try {
+    const config = laravelConfig();
+    const url = registrationsEndpoint(config, `/client/registrations/${id}/invitation`);
+    const body: Record<string, unknown> = { status: report.status };
+    if (report.supabase_invitation_id) body.supabase_invitation_id = report.supabase_invitation_id;
+    if (report.error) body.error = report.error.slice(0, 500);
+    const { ok, status, body: response } = await laravelSignedRequest(config, 'PUT', url, { body });
+    if (!ok) console.error(`laravel-api: invitation report for registration ${id} refused (${status}):`, laravelMessage(response, '').slice(0, 200));
+    return ok;
+  } catch (cause) {
+    console.error(`laravel-api: invitation report for registration ${id} failed:`, cause instanceof Error ? cause.message : cause);
+    return false;
+  }
 }
 
 /** Maps any thrown error to a safe JSON status + message (auth 401/403 with their `code`, Laravel errors, else 500). */
