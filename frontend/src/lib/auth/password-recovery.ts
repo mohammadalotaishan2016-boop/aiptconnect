@@ -1,10 +1,21 @@
 // Server-only. Forgot-password for every account type goes through /api/auth/forgot-password and
 // /api/auth/reset-password, so an email's account type cannot be told from the answers (F1).
-// Administrators / sub-administrators keep the existing Supabase Email OTP; it is sent and verified here.
+// Supabase accounts (administrators, sub-administrators, and clients while client login is Supabase) use the
+// existing Supabase Email OTP; it is sent and verified here.
 import { createClient } from '@supabase/supabase-js';
 import { getPublicSupabaseConfig } from '../supabase/public-config';
+import { clientLoginAuthority } from './laravel-session';
 
 export const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
+
+/**
+ * True when this profile role resets its password in Supabase: staff always; clients while they sign in with
+ * Supabase (CLIENT_LOGIN_AUTHORITY default). In 'laravel' mode clients keep the Laravel reset.
+ */
+export function usesSupabaseRecovery(role: string | null | undefined): role is string {
+  if (!role) return false;
+  return STAFF_ROLES.has(role) || (role === 'client' && clientLoginAuthority() === 'supabase');
+}
 
 /** Same text as Laravel's invalid-code answer, so staff and client failures look identical. */
 export const RESET_CODE_INVALID = 'The reset code or email is not valid.';
@@ -28,19 +39,25 @@ function publicClient() {
 }
 
 /** Sends the existing six-digit Email OTP (never creates a user). Failures are logged by status/code only. */
-export async function sendStaffRecoveryOtp(email: string): Promise<void> {
+export async function sendRecoveryOtp(email: string): Promise<void> {
   const { client } = publicClient();
   const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) console.error('password-recovery: staff OTP not sent', error.status ?? '', error.code ?? '');
+  if (error) console.error('password-recovery: OTP not sent', error.status ?? '', error.code ?? '');
 }
 
-export type StaffResetResult = 'ok' | 'invalid' | 'weak_password' | 'unlock_failed' | 'error';
+export type RecoveryResetResult = 'ok' | 'invalid' | 'weak_password' | 'unlock_failed' | 'error';
 
 /**
  * Same steps as /forgot-password/verify-otp + /change-password, on the server: verify the OTP, set the new
- * Supabase password, unlock a locked account (Edge Function reset-password), then end the recovery session.
+ * Supabase password, then end the recovery session. `unlockLocked` (staff only) also unlocks a locked account
+ * (Edge Function reset-password). Clients are never unlocked here: only an administrator unlocks a client.
  */
-export async function resetStaffPassword(email: string, code: string, password: string): Promise<StaffResetResult> {
+export async function resetSupabasePassword(
+  email: string,
+  code: string,
+  password: string,
+  { unlockLocked }: { unlockLocked: boolean },
+): Promise<RecoveryResetResult> {
   if (!/^\d{6}$/.test(code)) return 'invalid';
   const { url, key, client } = publicClient();
   const verified = await client.auth.verifyOtp({ email, token: code, type: 'email' });
@@ -50,9 +67,10 @@ export async function resetStaffPassword(email: string, code: string, password: 
     const updated = await client.auth.updateUser({ password });
     if (updated.error) {
       if (updated.error.code === 'weak_password' || updated.error.code === 'same_password') return 'weak_password';
-      console.error('password-recovery: staff password not updated', updated.error.status ?? '', updated.error.code ?? '');
+      console.error('password-recovery: password not updated', updated.error.status ?? '', updated.error.code ?? '');
       return 'error';
     }
+    if (!unlockLocked) return 'ok';
     const unlock = await fetch(`${url}/functions/v1/reset-password`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${session.access_token}` },

@@ -3,8 +3,9 @@ import { strictLimiter, getClientIp, rateLimitResponse } from '../../../../src/l
 import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { laravelClientForgotPassword } from '../../../../src/lib/laravel-api';
 import { findProfileByEmail } from '../../../../src/lib/auth/laravel-bridge';
+import { clientLoginAuthority } from '../../../../src/lib/auth/laravel-session';
 import {
-  RECOVERY_MIN_MS, RESET_CODE_SENT, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, sendStaffRecoveryOtp,
+  RECOVERY_MIN_MS, RESET_CODE_SENT, RESET_UNAVAILABLE, atLeast, sendRecoveryOtp, usesSupabaseRecovery,
 } from '../../../../src/lib/auth/password-recovery';
 
 const ROUTE = '/api/auth/forgot-password';
@@ -12,8 +13,9 @@ const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/auth/forgot-password { email } -> always { ok, message } (F1: no account type or existence is revealed).
- * Administrators / sub-administrators: the existing Supabase Email OTP is sent from here.
- * Everyone else (Laravel portal clients, unknown emails): Laravel emails its reset code.
+ * Supabase accounts (administrators, sub-administrators, and clients while client login is Supabase, the default):
+ * the existing Supabase Email OTP is sent from here. Only in CLIENT_LOGIN_AUTHORITY=laravel mode do other emails
+ * go to Laravel. Unknown emails get nothing, with the same answer.
  * Same answer, same per-email limit and the same minimum time for every email; the next step is always /reset-password.
  */
 export async function POST(req: NextRequest) {
@@ -32,9 +34,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const role = (await findProfileByEmail(email))?.profile.role ?? null;
-    if (role && STAFF_ROLES.has(role)) {
-      await sendStaffRecoveryOtp(email);
-    } else {
+    if (usesSupabaseRecovery(role)) {
+      await sendRecoveryOtp(email);
+    } else if (clientLoginAuthority() === 'laravel') {
       // Laravel answers the same for unknown / inactive emails; its own 1-per-minute limit is not passed on,
       // so the answer never differs from the staff path.
       const result = await laravelClientForgotPassword(email);

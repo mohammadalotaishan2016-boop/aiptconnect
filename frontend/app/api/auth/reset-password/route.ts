@@ -4,8 +4,10 @@ import { createLogger, getRequestId } from '../../../../src/lib/logger';
 import { laravelClientResetPassword } from '../../../../src/lib/laravel-api';
 import { findProfileByEmail } from '../../../../src/lib/auth/laravel-bridge';
 import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/auth/password-rules';
+import { clientLoginAuthority } from '../../../../src/lib/auth/laravel-session';
 import {
-  RECOVERY_MIN_MS, RESET_CODE_INVALID, RESET_DONE, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, resetStaffPassword,
+  RECOVERY_MIN_MS, RESET_CODE_INVALID, RESET_DONE, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, resetSupabasePassword,
+  usesSupabaseRecovery,
 } from '../../../../src/lib/auth/password-recovery';
 
 const ROUTE = '/api/auth/reset-password';
@@ -13,9 +15,11 @@ const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/auth/reset-password { email, token, password, password_confirmation }
- * One reset step for every account type (F1). Administrators / sub-administrators: the six-digit Supabase Email OTP
- * is verified here and the Supabase password set (and a locked account unlocked). Everyone else: Laravel
- * POST /client/password/reset with the emailed code. Wrong codes get the same message on both paths.
+ * One reset step for every account type (F1). Supabase accounts (administrators, sub-administrators, and clients
+ * while client login is Supabase, the default): the six-digit Supabase Email OTP is verified here and the Supabase
+ * password set. Only staff are unlocked by a reset; a locked client stays locked until an administrator unlocks it.
+ * Only in CLIENT_LOGIN_AUTHORITY=laravel mode do other emails use Laravel POST /client/password/reset.
+ * Wrong codes and unknown emails get the same message.
  */
 export async function POST(req: NextRequest) {
   const start = Date.now();
@@ -56,8 +60,9 @@ export async function POST(req: NextRequest) {
     return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
   }
 
-  if (role && STAFF_ROLES.has(role)) {
-    const result = await resetStaffPassword(email, token, password).catch(() => 'error' as const);
+  if (usesSupabaseRecovery(role)) {
+    const result = await resetSupabasePassword(email, token, password, { unlockLocked: STAFF_ROLES.has(role) })
+      .catch(() => 'error' as const);
     if (result === 'ok') return reply(200, { ok: true, message: RESET_DONE });
     if (result === 'invalid') return reply(422, { code: 'validation_error', error: RESET_CODE_INVALID, fields: { token: RESET_CODE_INVALID } });
     if (result === 'weak_password') {
@@ -67,8 +72,13 @@ export async function POST(req: NextRequest) {
     if (result === 'unlock_failed') {
       return reply(500, { error: 'Password changed, but the account could not be unlocked. Contact an administrator.' });
     }
-    log.error('staff_reset_failed');
+    log.error('supabase_reset_failed');
     return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
+  }
+
+  if (clientLoginAuthority() !== 'laravel') {
+    // No Supabase account for this email: same answer as a wrong code.
+    return reply(422, { code: 'validation_error', error: RESET_CODE_INVALID, fields: { token: RESET_CODE_INVALID } });
   }
 
   const clientIp = getClientIp(req);
