@@ -18,6 +18,8 @@ frontend/.next/
 
 # Next.js development output
 frontend/.next-dev/
+# One-dev-server-per-build-folder lock (next.config.mjs)
+frontend/.next*.lock
 frontend/.next-browser-check/
 
 # Next.js build output and cache

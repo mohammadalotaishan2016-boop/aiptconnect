@@ -1839,3 +1839,9 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 - Focus moves to the first wrong field; inputs get `aria-invalid` / `aria-describedby`.
 **Tests:** `tsc` 0. Browser checks on localhost:3002/login (Edge, Playwright) 13/13 PASS: empty, bad email, long email, long password, focus, aria, network down, invalid-credentials wording (mocked 401), no page errors. `next lint` not run: ESLint is not configured in the project (setup prompt).
 **Open:** `/login-admin` not browser-tested (shares the same code); real wrong-password path tested with a mocked 401 only.
+
+## One dev server per build folder (2026-12-22, user approved plan; branch `task/dev-server-lock`)
+**Why:** two `npm run dev` servers sharing `frontend/.next-dev` caused "Cannot read properties of undefined (reading 'call')" on /login (happened twice on 2026-12-21/22).
+**Changed:** `frontend/next.config.mjs` (dev only): `next dev` writes `<distDir>.lock` (e.g. `frontend/.next-dev.lock`) with its process id; a second `next dev` on the same folder stops with a clear message while that process runs; a stale lock (owner stopped/force-closed) is replaced; the lock is removed on normal exit. Root `.gitignore`: `frontend/.next*.lock`.
+**Tests (separate folder `.next-locktest`, ports 3010/3011):** first server 200; second server refused with the message (exit 1), first still 200; after force-closing the first, a new server starts (200). Running 3002 server picked up the change (lock written, /login 200). Test folder, lock, and the test's `tsconfig.json` / `next-env.d.ts` edits removed.
+**Known limit:** if Windows reuses a force-closed server's process id, the check can block wrongly; the message says to delete the lock file.
