@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { AuthCard } from './AuthCard';
 import { EmailIcon, FieldError, type FieldMessage } from './AuthFieldParts';
-import { safeSessionStorage } from '../lib/safe-storage';
+import { safeLocalStorage, safeSessionStorage } from '../lib/safe-storage';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
@@ -40,6 +40,8 @@ const LOGIN_TOO_LONG: FieldMessage = ['The email you entered is too long.', `Use
 const PASSWORD_REQUIRED: FieldMessage = ['Password is required.', 'Enter the password already registered for this account.'];
 const PASSWORD_TOO_LONG: FieldMessage = ['The password you entered is too long.', `Use at most ${LOGIN_PASSWORD_MAX} characters.`];
 const NETWORK_ERROR = 'Unable to log in. Please check your connection and try again.';
+/** Login needs to remember this device (device limit); shown when the browser blocks site data. */
+const STORAGE_BLOCKED = 'Your browser is blocking storage for this site. Allow cookies and site data for this site, then try again.';
 
 /** Shown when a non-staff account somehow gets a session on the administrator login page. */
 const ADMIN_ONLY_MESSAGE = 'This login is for AIP&T administrators only. Clients can log in at the client portal.';
@@ -129,14 +131,17 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
     setUnblockState('idle');
   }
 
-  function getDeviceFingerprint(): string {
+  /**
+   * This browser's device id, kept in localStorage so the device limit counts it once. Null when the browser blocks
+   * storage (the id cannot be kept, so every login would count as a new device): the login is refused with a message.
+   */
+  function getDeviceFingerprint(): string | null {
     const key = 'aipt-device-fp';
-    let fp = window.localStorage.getItem(key);
-    if (!fp) {
-      fp = crypto.randomUUID();
-      window.localStorage.setItem(key, fp);
-    }
-    return fp;
+    const saved = safeLocalStorage.get(key);
+    if (saved) return saved;
+    const fp = crypto.randomUUID();
+    safeLocalStorage.set(key, fp);
+    return safeLocalStorage.get(key) === fp ? fp : null;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -160,10 +165,14 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
       return;
     }
 
+    const deviceFingerprint = getDeviceFingerprint();
+    if (!deviceFingerprint) {
+      setServerError(STORAGE_BLOCKED);
+      return;
+    }
+
     requestPending.current = true;
     setBusy(true);
-
-    const deviceFingerprint = getDeviceFingerprint();
 
     try {
       const response = await fetch('/api/auth/login', {

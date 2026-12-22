@@ -1,4 +1,5 @@
 'use client';
+import { safeLocalStorage } from '../../src/lib/safe-storage';
 import ActionIcon from '../../src/components/ActionIcon';
 
 
@@ -276,7 +277,7 @@ export default function FeesPage() {
   }, [activeTab, loadFees, router]);
 
   useEffect(() => {
-    const savedMode = window.localStorage.getItem('aipt-fee-sync-mode');
+    const savedMode = safeLocalStorage.get('aipt-fee-sync-mode');
     if (savedMode === 'automatic') setSyncMode('automatic');
   }, []);
 
@@ -330,7 +331,7 @@ export default function FeesPage() {
               onChange={(event) => {
                 const mode = event.target.value as 'manual' | 'automatic';
                 setSyncMode(mode);
-                window.localStorage.setItem('aipt-fee-sync-mode', mode);
+                safeLocalStorage.set('aipt-fee-sync-mode', mode);
               }}
               aria-label="Fee synchronization mode"
             >

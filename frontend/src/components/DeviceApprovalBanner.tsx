@@ -1,5 +1,6 @@
 'use client';
 
+import { safeLocalStorage } from '../lib/safe-storage';
 import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
 import { endBrowserSession } from '../lib/auth/end-session';
@@ -54,7 +55,7 @@ export default function DeviceApprovalBanner({ userId }: Props) {
     try {
       const payload: Record<string, string> = { request_id: pending.request_id };
       if (action === 'approve') {
-        payload.approver_fingerprint = localStorage.getItem('aipt-device-fp') ?? '';
+        payload.approver_fingerprint = safeLocalStorage.get('aipt-device-fp') ?? '';
       }
       await fetch(`/api/auth/device-${action}`, {
         method: 'POST',

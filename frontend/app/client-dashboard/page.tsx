@@ -1,4 +1,5 @@
 'use client';
+import { safeLocalStorage } from '../../src/lib/safe-storage';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ClientDashboardSupportChat from '../../src/components/ClientDashboardSupportChat';
@@ -82,7 +83,7 @@ export default function ClientDashboardPage() {
   const [supportContext, setSupportContext] = useState<string | null>(null);
   const [activeTutorial, setActiveTutorial] = useState<TutorialLink | null>(null);
   useEffect(() => {
-    const saved = window.localStorage.getItem('aipt-client-dashboard-language');
+    const saved = safeLocalStorage.get('aipt-client-dashboard-language');
     if (isDashboardLanguage(saved)) setLanguage(saved);
     const handleLanguageChange = (event: Event) => {
       const code = (event as CustomEvent<unknown>).detail;

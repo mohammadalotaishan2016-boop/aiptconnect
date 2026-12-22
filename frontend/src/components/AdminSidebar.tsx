@@ -1,5 +1,6 @@
 'use client';
 
+import { safeLocalStorage } from '../lib/safe-storage';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -268,7 +269,7 @@ export default function AdminSidebar() {
   }, []);
 
   useEffect(() => {
-    setCollapsed(window.localStorage.getItem(STORAGE_KEY) === 'true');
+    setCollapsed(safeLocalStorage.get(STORAGE_KEY) === 'true');
     try {
       const saved = window.localStorage.getItem(DROPDOWN_STORAGE_KEY);
       if (saved) setOpenDropdowns(JSON.parse(saved));
@@ -288,7 +289,7 @@ export default function AdminSidebar() {
 
   useEffect(() => {
     if (hasLoadedPreference) {
-      window.localStorage.setItem(STORAGE_KEY, String(collapsed));
+      safeLocalStorage.set(STORAGE_KEY, String(collapsed));
     }
   }, [collapsed, hasLoadedPreference]);
 

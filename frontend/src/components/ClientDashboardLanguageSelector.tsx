@@ -1,5 +1,6 @@
 'use client';
 
+import { safeLocalStorage } from '../lib/safe-storage';
 import { useEffect, useRef, useState } from 'react';
 
 const languages = [
@@ -41,7 +42,7 @@ export default function ClientDashboardLanguageSelector() {
   const selector = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('aipt-client-dashboard-language');
+    const saved = safeLocalStorage.get('aipt-client-dashboard-language');
     const initial = languages.find((language) => language.code === saved) || languages[1];
     setSelectedLanguage(initial);
     document.documentElement.lang = initial.code;
@@ -89,7 +90,7 @@ export default function ClientDashboardLanguageSelector() {
         aria-checked={selectedLanguage.label === language.label}
         onClick={() => {
           setSelectedLanguage(language);
-          window.localStorage.setItem('aipt-client-dashboard-language', language.code);
+          safeLocalStorage.set('aipt-client-dashboard-language', language.code);
           document.documentElement.lang = language.code;
           document.documentElement.dir = language.code === 'ar' ? 'rtl' : 'ltr';
           window.dispatchEvent(new CustomEvent('aipt-client-dashboard-language-change', { detail: language.code }));

@@ -1,3 +1,4 @@
+import { safeLocalStorage } from '../safe-storage';
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
@@ -12,14 +13,14 @@ export function getSupabasePublicConfig() {
 
 export function setFeeSyncActivity(active: boolean) {
   if (typeof window === 'undefined') return;
-  if (active) window.localStorage.setItem(FEE_SYNC_ACTIVITY_KEY, String(Date.now()));
-  else window.localStorage.removeItem(FEE_SYNC_ACTIVITY_KEY);
+  if (active) safeLocalStorage.set(FEE_SYNC_ACTIVITY_KEY, String(Date.now()));
+  else safeLocalStorage.remove(FEE_SYNC_ACTIVITY_KEY);
   window.dispatchEvent(new CustomEvent('aipt-fee-sync-activity', { detail: active }));
 }
 
 export function isFeeSyncActive() {
   if (typeof window === 'undefined') return false;
-  const startedAt = Number(window.localStorage.getItem(FEE_SYNC_ACTIVITY_KEY) || 0);
+  const startedAt = Number(safeLocalStorage.get(FEE_SYNC_ACTIVITY_KEY) || 0);
   return startedAt > 0 && Date.now() - startedAt < 10 * 60 * 1000;
 }
 

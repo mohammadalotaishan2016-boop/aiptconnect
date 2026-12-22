@@ -1,5 +1,6 @@
 'use client';
 
+import { safeLocalStorage } from '../../../src/lib/safe-storage';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { AuthCard } from '../../../src/components/AuthCard';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -49,7 +50,7 @@ function WaitingContent() {
           });
           if (error) { setStatus('error'); return; }
           // Set device fingerprint cookie for middleware session validation
-          const fp = window.localStorage.getItem('aipt-device-fp');
+          const fp = safeLocalStorage.get('aipt-device-fp');
           if (fp) {
             await fetch('/api/auth/set-device-cookie', {
               method: 'POST',

@@ -12,7 +12,7 @@ import DeviceApprovalBanner from './DeviceApprovalBanner';
 import { clearClientCompanyCache, readClientCompany, writeClientCompany } from '../lib/client-company-cache';
 import { LARAVEL_SESSION_ENDED } from '../lib/auth/laravel-session';
 import { CLIENT_ACCESS_HINT_KEY, endBrowserSession } from '../lib/auth/end-session';
-import { safeSessionStorage } from '../lib/safe-storage';
+import { safeLocalStorage, safeSessionStorage } from '../lib/safe-storage';
 import { LOGIN_PATHS } from '../lib/auth/role-routing';
 
 const ClientAutoTranslator = dynamic(() => import('./ClientAutoTranslator'), { ssr: false });
@@ -112,7 +112,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   }, [router]);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('aipt-client-dashboard-language');
+    const saved = safeLocalStorage.get('aipt-client-dashboard-language');
     if (isDashboardLanguage(saved)) setLanguage(saved);
     const handleLanguageChange = (event: Event) => {
       const code = (event as CustomEvent<unknown>).detail;
