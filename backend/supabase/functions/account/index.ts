@@ -105,7 +105,8 @@ Deno.serve(async (request) => {
       const fields: Record<string, string> = {};
       const nameError = lengthError(fullName, 'full_name', 'full name');
       if (nameError) fields.full_name = nameError;
-      if (!isClient) {
+      // Staff: company name is optional (user decision, 2026-12-22); when given it must fit the limits.
+      if (!isClient && companyName) {
         const companyError = lengthError(companyName, 'company_name', 'company name');
         if (companyError) fields.company_name = companyError;
       }
@@ -127,7 +128,8 @@ Deno.serve(async (request) => {
         logo_url = await uploadLogo(body.logo_url, user.id, logo_url);
       }
 
-      const updates = { full_name: fullName, company_name: companyName || null, address, logo_url };
+      // profiles.company_name is NOT NULL: "no company" (staff) is stored as an empty string.
+      const updates = { full_name: fullName, company_name: companyName, address, logo_url };
       const { data, error } = await db.from("profiles").update(updates).eq("id", user.id).select("full_name,company_name,address,logo_url").single();
       if (error) throw error;
       await db.auth.admin.updateUserById(user.id, { user_metadata: { ...user.user_metadata, full_name: updates.full_name, company_name: updates.company_name } });

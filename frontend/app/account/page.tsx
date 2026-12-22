@@ -83,7 +83,8 @@ export default function AccountPage() {
     const found: FieldErrors = {};
     const nameError = lengthError(fullName, 'fullName', 'full name');
     if (nameError) found.fullName = nameError;
-    if (companyEditable) {
+    // Staff: company name is optional (user decision, 2026-12-22); when given it must fit the limits.
+    if (companyEditable && company.trim()) {
       const companyError = lengthError(company, 'company', 'company name');
       if (companyError) found.company = companyError;
     }
@@ -212,7 +213,7 @@ export default function AccountPage() {
           <input {...control('fullName')} readOnly={locked} maxLength={LIMITS.fullName.max} autoComplete="name" value={fullName} onChange={(event) => { setFullName(event.target.value); edited('fullName'); }} />
           {fieldError('fullName')}
         </label>
-        <label>Company
+        <label>{companyEditable ? 'Company (optional)' : 'Company'}
           <input {...control('company')} readOnly={locked || !companyEditable} maxLength={LIMITS.company.max} autoComplete="organization" value={company} onChange={(event) => { setCompany(event.target.value); edited('company'); }} />
           {!companyEditable && loaded && <small className="account-field-hint">Managed by AIP&amp;T. Contact your administrator to change it.</small>}
           {fieldError('company')}
