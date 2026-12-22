@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import { getSupabaseBrowserClient, isFeeSyncActive } from '../lib/supabase/browser';
 import DeviceApprovalBanner from './DeviceApprovalBanner';
 import { endBrowserSession } from '../lib/auth/end-session';
+import { safeSessionStorage } from '../lib/safe-storage';
 import { loginPathFor } from '../lib/auth/role-routing';
 import ClientDashboardSkeleton from './ClientDashboardSkeleton';
 
@@ -118,9 +119,9 @@ export default function AdminAppShell({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   useEffect(() => {
-    const message = window.sessionStorage.getItem('aipt-welcome-message');
+    const message = safeSessionStorage.get('aipt-welcome-message');
     if (!message) return;
-    window.sessionStorage.removeItem('aipt-welcome-message');
+    safeSessionStorage.remove('aipt-welcome-message');
     setWelcome(message);
     const timer = window.setTimeout(() => setWelcome(''), 5000);
     return () => window.clearTimeout(timer);

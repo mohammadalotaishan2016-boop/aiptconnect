@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { AuthCard } from './AuthCard';
 import { EmailIcon, FieldError, type FieldMessage } from './AuthFieldParts';
+import { safeSessionStorage } from '../lib/safe-storage';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
@@ -98,10 +99,10 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
       setServerError('Your session has expired. Please log in again.');
     }
 
-    const message = window.sessionStorage.getItem('aipt-auth-message');
+    const message = safeSessionStorage.get('aipt-auth-message');
     if (message) {
       setServerError(message);
-      window.sessionStorage.removeItem('aipt-auth-message');
+      safeSessionStorage.remove('aipt-auth-message');
     }
   }, []);
 

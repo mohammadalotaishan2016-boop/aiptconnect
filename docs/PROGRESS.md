@@ -1868,3 +1868,14 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 **Reuse:** new `src/components/AuthFieldParts.tsx` (`FieldError`, `FieldMessage`, `EmailIcon`) moved out of `LoginForm.tsx`; both pages use it.
 **Tests:** `tsc` 0. Browser checks on localhost:3002 (forgot-password API mocked, no email sent): forgot-password 15/15 PASS (empty, abc, too long, error clears, network down, 429, success -> /reset-password with email filled); login regression 13/13 PASS.
 **Not tested:** blocked-storage path (code reviewed only).
+
+## Client reset-password form validation + login tests (2026-12-22, user approved plan; branch `task/client-reset-password-validation`)
+**Fixed** (`frontend/app/reset-password/page.tsx`):
+- All four fields checked at once; errors under each field (red, `aria-invalid` / `aria-describedby`), cursor on the first wrong field, errors update while typing.
+- Clear messages: "Email is required.", "Enter the verification code from the email.", "Enter a new password.", "Confirm your new password.", "The passwords do not match."; 255-character limit on all inputs.
+- Server `fields` (email / token / password / password_confirmation) shown under the matching field (e.g. wrong code under the code); cleared when that field is edited.
+- Shared envelope icon (`AuthFieldParts`), labelled Show/Hide button.
+**Found while testing (fixed, needed for "works without storage"):** blocked sessionStorage crashed EVERY page ("Something went wrong") from `AdminAppShell.tsx` (root layout, welcome toast) and `LoginForm.tsx`. New shared `src/lib/safe-storage.ts` (`safeSessionStorage`) used by reset-password, forgot-password, LoginForm, AdminAppShell.
+**Tests:** `tsc` 0. localhost:3002, mocked APIs (no password changed): reset-password 26/26 PASS (incl. storage blocked); forgot-password 15/15 PASS; blocked-storage probe /reset-password /login /forgot-password /register: 0 errors.
+Client + administrator login (`/login`, `/login-admin`): 38/40 PASS — validation, trimmed/lowercased email, admin flag only on admin page, invalid credentials (+ attempts left), pending, suspended, deactivated, device limit, locked, 429, network down. The 2 FAILs are the REAL request with a made-up account: HTTP 503 "Unable to reach the login service" because the local Supabase stack (127.0.0.1:54321) is not running (Docker not started). Friendly message shown; no crash.
+**Open:** re-run the real login test after `supabase start` (C:\aipt-local). Other unguarded sessionStorage writes remain in `register/page.tsx` (after a successful register), `change-password`, `forgot-password/verify-otp`, `join`, `overview`, `ClientShell` — not touched (outside this task).

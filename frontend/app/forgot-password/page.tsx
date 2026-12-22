@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
 import { EmailIcon, FieldError, type FieldMessage } from '../../src/components/AuthFieldParts';
+import { safeSessionStorage } from '../../src/lib/safe-storage';
 import { FormEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -60,11 +61,7 @@ export default function ForgotPasswordPage() {
         return;
       }
       // The reset page pre-fills the email from here; when storage is blocked it asks for the email instead.
-      try {
-        window.sessionStorage.setItem('aipt-password-reset-email', normalized);
-      } catch {
-        // Storage blocked (some private windows): continue without it.
-      }
+      safeSessionStorage.set('aipt-password-reset-email', normalized);
       router.push('/reset-password');
     } catch {
       setError(SEND_FAILED);
