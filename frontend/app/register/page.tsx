@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
-import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, FormEvent, isValidElement, ReactElement, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { COUNTRIES, countryFlag } from '../../src/lib/countries';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../src/lib/auth/portal-username';
-import { passwordContainsPersonalInfo } from '../../src/lib/auth/password-rules';
+import { passwordContainsPersonalInfo, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 
 const REGISTERED_MESSAGE =
   'Registration Successful — Your account has been created and is currently awaiting administrator approval. Please allow up to 24 hours for review.';
@@ -42,19 +42,24 @@ const LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'Ara
 const SHOWN_ERRORS: Record<Kind, readonly string[]> = {
   new_company: ['fullName', 'contactPerson', 'username', 'companyName', 'email', 'localPhone', 'country', 'city', 'address',
     'language', 'applicantName', 'applicantAddress', 'representativeName', 'representativeTitle', 'password', 'confirmPassword'],
-  existing_company: ['fullName', 'companyName', 'email', 'localPhone', 'country', 'address', 'password'],
+  existing_company: ['fullName', 'companyName', 'email', 'localPhone', 'country', 'address', 'password', 'confirmPassword'],
 };
 
 const CHECK_FIELDS = 'Please check the highlighted fields.';
+const REGISTER_NETWORK_ERROR = 'Unable to create your account. Please check your connection and try again.';
+const VERIFY_NETWORK_ERROR = 'Unable to verify the invitation. Please check your connection and try again.';
 
 type Kind = 'new_company' | 'existing_company';
 type Company = { id: string; assigned_id: number; company_name: string };
 type StoredInvitation = { claim_id: string; email: string; company: Company };
 
-const authError = (code?: string, message?: string) =>
-  code === 'email_exists' || code === 'user_already_exists'
+/** Supabase sign-up error -> friendly text (a failed request never shows the browser's raw "Failed to fetch"). */
+const authError = (error: { code?: string; message?: string; name?: string }) =>
+  error.code === 'email_exists' || error.code === 'user_already_exists'
     ? 'An account with this email already exists. Please log in.'
-    : message || 'Unable to create your account.';
+    : error.name === 'AuthRetryableFetchError' || /failed to fetch|network/i.test(error.message ?? '')
+      ? REGISTER_NETWORK_ERROR
+      : error.message || 'Unable to create your account.';
 
 // ── DialCodePicker ──────────────────────────────────────────────────────────
 function DialCodePicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
@@ -219,9 +224,11 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
+  const requestPending = useRef(false);
 
   // Invitation flow
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -287,8 +294,7 @@ export default function RegisterPage() {
   // Password strength
   const checks = useMemo(
     () => [
-      password.length >= 8,
-      /[a-zA-Z]/.test(password) && /\d/.test(password) && /[^a-zA-Z\d]/.test(password),
+      ...passwordRuleChecks(password),
       Boolean(password) && !passwordContainsPersonalInfo(password, name, email),
     ],
     [name, email, password]
@@ -302,6 +308,7 @@ export default function RegisterPage() {
     setClaimId('');
     if (next === 'existing_company') {
       setInviteEmail(email);
+      setVerifyError('');
       setVerifyOpen(true);
     } else {
       setCompany('');
@@ -310,10 +317,11 @@ export default function RegisterPage() {
 
   const verify = async (e: FormEvent) => {
     e.preventDefault();
-    setFormError('');
+    if (verifyBusy) return;
+    setVerifyError('');
     const mail = inviteEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || inviteCode.trim().length < 32) {
-      setFormError('Enter the invited email and complete invitation code.');
+      setVerifyError('Enter the invited email and complete invitation code.');
       return;
     }
     try {
@@ -324,15 +332,20 @@ export default function RegisterPage() {
         body: JSON.stringify({ action: 'verify_invitation', email: mail, invitation_code: inviteCode.trim() }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok || !body.verified) throw Error(body.error || 'Invitation verification failed.');
+      if (!response.ok || !body.verified) {
+        setVerifyError(typeof body.error === 'string' && body.error ? body.error : 'Invitation verification failed.');
+        return;
+      }
       setEmail(body.email);
       setInviteEmail(body.email);
       setCompany(body.company.company_name);
       setVerified(body.company);
       setClaimId(body.claim_id);
+      setFormError('');
       setVerifyOpen(false);
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'Invitation verification failed.');
+    } catch {
+      // Network failure or timeout: never show the browser's raw error text.
+      setVerifyError(VERIFY_NETWORK_ERROR);
     } finally {
       setVerifyBusy(false);
     }
@@ -340,19 +353,34 @@ export default function RegisterPage() {
 
   /**
    * Shows every error at once: each field is outlined in red with its message, errors for fields this tab does not
-   * show are listed in the form message (so nothing is hidden), and the first highlighted field is scrolled into view.
+   * show are listed in the form message (so nothing is hidden), and the first highlighted field is scrolled into view
+   * and gets the cursor (a picker without a text box gets its button).
    */
   const showErrors = (errs: Record<string, string>, message = CHECK_FIELDS) => {
     setFieldErrors(errs);
     const unshown = Object.entries(errs).filter(([key]) => !SHOWN_ERRORS[kind].includes(key)).map(([, text]) => text);
     setFormError([message, ...unshown].join(' '));
     requestAnimationFrame(() => {
-      document.querySelector('.register-form .field.invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const field = document.querySelector('.register-form .field.invalid');
+      field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const control = field?.querySelector<HTMLElement>('input, textarea, select') ?? field?.querySelector<HTMLElement>('button');
+      control?.focus({ preventScroll: true });
     });
   };
 
+  /** One registration at a time (a fast double click must not send two requests). */
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (requestPending.current) return;
+    requestPending.current = true;
+    try {
+      await register();
+    } finally {
+      requestPending.current = false;
+    }
+  };
+
+  const register = async () => {
     setFormError('');
     setFieldErrors({});
 
@@ -392,10 +420,11 @@ export default function RegisterPage() {
         representativeTitle: representativeTitle.trim(),
       });
       if (!extra.success) for (const issue of extra.error.issues) add(String(issue.path[0]), issue.message);
-
-      if (!confirmPassword) add('confirmPassword', 'Re-enter your password.');
-      else if (password !== confirmPassword) add('confirmPassword', 'Passwords do not match.');
     }
+
+    // Both tabs: the password must be typed twice.
+    if (!confirmPassword) add('confirmPassword', 'Re-enter your password.');
+    else if (password !== confirmPassword) add('confirmPassword', 'Passwords do not match.');
 
     if (!checks.every(Boolean)) add('password', 'Meet all the password rules below.');
 
@@ -409,7 +438,7 @@ export default function RegisterPage() {
       kind === 'existing_company' &&
       (!verified || !claimId || email.trim().toLowerCase() !== inviteEmail.trim().toLowerCase())
     ) {
-      setFormError('Verify your invitation again before registering.');
+      setVerifyError('Verify your invitation again before registering.');
       setVerifyOpen(true);
       return;
     }
@@ -452,7 +481,7 @@ export default function RegisterPage() {
         if (Object.keys(serverFields).length) showErrors(serverFields, body.error || CHECK_FIELDS);
         else setFormError(body.error || 'Unable to create your account.');
       } catch {
-        setFormError('Unable to create your account. Please check your connection and try again.');
+        setFormError(REGISTER_NETWORK_ERROR);
       } finally {
         setBusy(false);
       }
@@ -482,19 +511,19 @@ export default function RegisterPage() {
         options: { data: metadata },
       });
 
-      if (signupError) { setFormError(authError(signupError.code, signupError.message)); return; }
-      if (!data.user) throw Error('Registration could not be completed.');
+      if (signupError) { setFormError(authError(signupError)); return; }
+      if (!data.user) { setFormError('Registration could not be completed. Please try again.'); return; }
       accountCreated = true;
       if (data.session) await supabase.auth.signOut();
       sessionStorage.setItem('aipt-auth-message', REGISTERED_MESSAGE);
       router.replace('/login');
-    } catch (cause) {
+    } catch {
       if (accountCreated) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut().catch(() => undefined);
         sessionStorage.setItem('aipt-auth-message', 'Your account was created. Please log in after administrator approval.');
         router.replace('/login');
       } else {
-        setFormError(cause instanceof Error ? cause.message : 'Unable to complete registration.');
+        setFormError(REGISTER_NETWORK_ERROR);
       }
     } finally {
       setBusy(false);
@@ -549,10 +578,12 @@ export default function RegisterPage() {
                 autoComplete="tel-national"
                 value={localPhone}
                 onChange={(e) => setLocalPhone(e.target.value)}
+                aria-invalid={fieldErrors.localPhone ? true : undefined}
+                aria-describedby={fieldErrors.localPhone ? 'localPhone-error' : undefined}
                 required
               />
             </div>
-            {fieldErrors.localPhone && <span className="field-error">{fieldErrors.localPhone}</span>}
+            {fieldErrors.localPhone && <span className="field-error" id="localPhone-error">{fieldErrors.localPhone}</span>}
           </label>
 
           <label className="register-field" data-error-key="country">
@@ -600,21 +631,20 @@ export default function RegisterPage() {
 
           <label>Password <em>*</em></label>
           <div className={`field${fieldErrors.password ? ' invalid' : ''}`} data-error-key="password">
-            <input placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
-            <button type="button" className="eye" onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
+            <input id="register-password" placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255}
+              aria-invalid={fieldErrors.password ? true : undefined} aria-describedby={fieldErrors.password ? 'password-error' : undefined} required />
+            <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
           </div>
-          {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
+          {fieldErrors.password && <span className="field-error" id="password-error">{fieldErrors.password}</span>}
           <ul className="password-rules">
             <li className={checks[0] ? 'pass' : ''}>At least 8 characters</li>
             <li className={checks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
             <li className={checks[2] ? 'pass' : ''}>Does not contain your name or email</li>
           </ul>
 
-          {kind === 'new_company' && (
-            <Field label="Confirm Password" errorKey="confirmPassword" error={fieldErrors.confirmPassword}>
-              <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
-            </Field>
-          )}
+          <Field label="Confirm Password" errorKey="confirmPassword" error={fieldErrors.confirmPassword}>
+            <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
+          </Field>
 
           <button className="primary-button" disabled={busy}>{busy ? 'Creating account...' : 'Create Account'}</button>
           {formError && <p className="trouble" role="alert">{formError}</p>}
@@ -624,8 +654,8 @@ export default function RegisterPage() {
 
       {verifyOpen && (
         <div className="company-verify-backdrop">
-          <form className="company-verify-modal" onSubmit={verify}>
-            <button type="button" className="company-verify-close" onClick={() => { setVerifyOpen(false); if (!verified) setKind('new_company'); }}>×</button>
+          <form className="company-verify-modal" onSubmit={verify} noValidate>
+            <button type="button" className="company-verify-close" aria-label="Close" onClick={() => { setVerifyOpen(false); setVerifyError(''); if (!verified) setKind('new_company'); }}>×</button>
             <span>EXISTING CLIENT</span>
             <h2>Verify your company invitation</h2>
             <p>Use the exact email invited by the company administrator. Company records are never exposed through public search.</p>
@@ -633,7 +663,7 @@ export default function RegisterPage() {
             <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} required />
             <label>Invitation Code</label>
             <input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} minLength={32} autoComplete="one-time-code" required />
-            {formError && <p className="trouble" role="alert">{formError}</p>}
+            {verifyError && <p className="trouble" role="alert">{verifyError}</p>}
             <button className="primary-button" disabled={verifyBusy}>{verifyBusy ? 'Verifying...' : 'Verify Company'}</button>
           </form>
         </div>
@@ -642,13 +672,20 @@ export default function RegisterPage() {
   );
 }
 
-/** `errorKey`: the fieldErrors key(s) (comma list) cleared when the user edits this field. */
+/**
+ * `errorKey`: the fieldErrors key(s) (comma list) cleared when the user edits this field.
+ * The control gets `aria-invalid` and `aria-describedby` (pointing at the error text) while there is an error.
+ */
 function Field({ label, children, error, errorKey, required = true }: { label: string; children: ReactNode; error?: string; errorKey: string; required?: boolean }) {
+  const errorId = useId();
+  const control = error && isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-invalid': true, 'aria-describedby': errorId })
+    : children;
   return (
     <label className="register-field" data-error-key={errorKey}>
       <span>{label}{required && <> <em>*</em></>}</span>
-      <div className={`field${error ? ' invalid' : ''}`}>{children}</div>
-      {error && <span className="field-error">{error}</span>}
+      <div className={`field${error ? ' invalid' : ''}`}>{control}</div>
+      {error && <span className="field-error" id={errorId}>{error}</span>}
     </label>
   );
 }

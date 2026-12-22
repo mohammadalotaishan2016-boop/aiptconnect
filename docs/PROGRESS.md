@@ -1845,3 +1845,16 @@ Still uncommitted in `D:\AIPT` (untouched, checksums unchanged): `.env.testing`,
 **Changed:** `frontend/next.config.mjs` (dev only): `next dev` writes `<distDir>.lock` (e.g. `frontend/.next-dev.lock`) with its process id; a second `next dev` on the same folder stops with a clear message while that process runs; a stale lock (owner stopped/force-closed) is replaced; the lock is removed on normal exit. Root `.gitignore`: `frontend/.next*.lock`.
 **Tests (separate folder `.next-locktest`, ports 3010/3011):** first server 200; second server refused with the message (exit 1), first still 200; after force-closing the first, a new server starts (200). Running 3002 server picked up the change (lock written, /login 200). Test folder, lock, and the test's `tsconfig.json` / `next-env.d.ts` edits removed.
 **Known limit:** if Windows reuses a force-closed server's process id, the check can block wrongly; the message says to delete the lock file.
+
+## Client register form validation (2026-12-22, user approved plan + option (a); branch `task/client-register-validation`)
+**Decision:** Existing Client also gets a Confirm Password field (option a).
+**Fixed** (`frontend/app/register/page.tsx` only):
+- Network failures show friendly text (invitation check, New Client register, Existing Client Supabase sign-up); no raw "Failed to fetch".
+- First wrong field is scrolled into view AND gets the cursor (picker without a text box: its button).
+- `Field` adds `aria-invalid` / `aria-describedby` to its control; phone and password inputs too; Show/Hide and pop-up close buttons labelled.
+- Password rules reuse shared `passwordRuleChecks` (`src/lib/auth/password-rules.ts`) plus the page's name/email rule (no duplicate code).
+- Double-submit guard (`requestPending` ref, same as the login form).
+- Invitation pop-up has its own error (`verifyError`), cleared on close; pop-up form `noValidate` so our message shows instead of the browser bubble.
+- Confirm Password shown and checked on both tabs.
+**Tests:** `tsc` 0. Browser checks on localhost:3002/register (user's server; every Laravel/Supabase call intercepted, nothing written) 28/28 PASS: empty form messages, cursor, aria, bad email/phone, mismatch, password with name, network down (3 paths), double click = 1 request, pop-up errors, Existing Client confirm password.
+**Open:** Country picker button has no `aria-invalid` (custom picker; error text is inside the same label).
