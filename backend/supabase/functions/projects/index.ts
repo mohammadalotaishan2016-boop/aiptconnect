@@ -1,6 +1,7 @@
 import { clientPermissionResponse, actionForRequest } from '../_shared/client-permissions.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { GetObjectCommand, PutObjectCommand, S3Client } from 'https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle';
+import { GetObjectCommand, PutObjectCommand } from 'https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle';
+import { getS3 } from '../_shared/document-storage.ts'; // S3 client created on first use (a module-level client crashed every request when AWS is not set)
 import { getSignedUrl } from 'https://esm.sh/@aws-sdk/s3-request-presigner@3.637.0?target=deno&bundle';
 
 const cors = {
@@ -13,7 +14,6 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const matterTypes = new Set(['trademark', 'patent', 'design', 'copyright', 'other']);
 const awsRegion = Deno.env.get('AWS_REGION')!;
 const awsBucket = Deno.env.get('AWS_S3_BUCKET')!;
-const s3 = new S3Client({ region: awsRegion, credentials: { accessKeyId: Deno.env.get('AWS_ACCESS_KEY_ID')!, secretAccessKey: Deno.env.get('AWS_SECRET_ACCESS_KEY')! } });
 const projectSelect = 'id,client_id,service_id,procedure_id,country_id,matter_type,matter_date,aipt_ref_no,client_ref_no,project_name,class_number,filing_number,filing_date,acceptance_number,acceptance_date,opposition_date,register_number,registered_date,deadline_date,renewal_date,annuity_years,annuity_date,applicant,status,approval_status,approved_at,approved_by,image_path,created_at,updated_at,deleted_at,client:clients(id,assigned_id,company_name,email,phone,client_type,address,country_id,notes,status),service:services(id,service,color),procedure:procedures!projects_procedure_id_fkey(id,description,service_id),procedures:project_procedures(sort_order,procedure:procedures!project_procedures_procedure_id_fkey(id,description,service_id)),country:countries(id,name,abbreviation,flag_url),custom_fields:project_field_values(field_definition_id,value)';
 const fieldSelect = 'id,name,label,field_type,required,display_order,active,created_by,created_at,updated_at';
 
@@ -248,7 +248,7 @@ Deno.serve(async (request) => {
       }
       ensureImageStorageConfigured();
       const imagePath = `projects/images/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-      await s3.send(new PutObjectCommand({ Bucket: awsBucket, Key: imagePath, Body: new Uint8Array(await file.arrayBuffer()), ContentType: file.type }));
+      await getS3().send(new PutObjectCommand({ Bucket: awsBucket, Key: imagePath, Body: new Uint8Array(await file.arrayBuffer()), ContentType: file.type }));
       return json({ image_path: imagePath }, 201);
     }
     if (request.method === 'GET' && last === 'image-url') {
@@ -260,7 +260,7 @@ Deno.serve(async (request) => {
       const { data: project, error: projectError } = await projectQuery.maybeSingle();
       if (projectError) throw projectError;
       if (!project) return json({ error: 'Project image not found.' }, 404);
-      return json({ url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: awsBucket, Key: imagePath }), { expiresIn: 300 }) });
+      return json({ url: await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: awsBucket, Key: imagePath }), { expiresIn: 300 }) });
     }
     if (request.method === 'GET' && id) {
       let detailQuery = db.from('projects').select(projectSelect).eq('id', id).is('deleted_at', null);

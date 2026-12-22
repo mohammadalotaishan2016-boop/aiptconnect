@@ -1,6 +1,7 @@
 import { clientPermissionResponse, actionForRequest } from '../_shared/client-permissions.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from 'https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from 'https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle';
+import { getS3 } from '../_shared/document-storage.ts'; // S3 client created on first use (a module-level client crashed every request when AWS is not set)
 import { getSignedUrl } from 'https://esm.sh/@aws-sdk/s3-request-presigner@3.637.0?target=deno&bundle';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' };
@@ -17,9 +18,7 @@ const fileTypes: Record<string, string> = {
   html: 'application/octet-stream', htm: 'application/octet-stream', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822',
 };
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-const region = Deno.env.get('AWS_REGION') || 'eu-north-1';
 const bucket = Deno.env.get('CUSTOMER_SUPPORT_S3_BUCKET') || 'aiptuploaddocument';
-const s3 = new S3Client({ region, credentials: { accessKeyId: Deno.env.get('AWS_ACCESS_KEY_ID')!, secretAccessKey: Deno.env.get('AWS_SECRET_ACCESS_KEY')! } });
 const safeName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 180) || 'attachment';
 
 function validateFiles(files: File[]) {
@@ -63,7 +62,7 @@ Deno.serve(async (request) => {
       const attachmentId = new URL(request.url).searchParams.get('attachment_id');
       const attachment = attachmentId ? await db.from('customer_service_attachments').select('object_key,file_name,file_type').eq('id', attachmentId).eq('message_id', messageId).maybeSingle() : { data: null };
       if (!attachment.data) return json({ error: 'Attachment not found.' }, 404);
-      return json({ url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: attachment.data.object_key, ResponseContentDisposition: `attachment; filename=${safeName(attachment.data.file_name)}`, ResponseContentType: attachment.data.file_type === 'text/html' ? 'application/octet-stream' : attachment.data.file_type }), { expiresIn: 300 }) });
+      return json({ url: await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: bucket, Key: attachment.data.object_key, ResponseContentDisposition: `attachment; filename=${safeName(attachment.data.file_name)}`, ResponseContentType: attachment.data.file_type === 'text/html' ? 'application/octet-stream' : attachment.data.file_type }), { expiresIn: 300 }) });
     }
 
     if (request.method === 'GET') {
@@ -121,7 +120,7 @@ Deno.serve(async (request) => {
       try {
         for (const item of checkedFiles) {
           const object_key = `customer_support/${ticketId}/${messageId}/${crypto.randomUUID()}-${safeName(item.file.name)}`;
-          await s3.send(new PutObjectCommand({ Bucket: bucket, Key: object_key, Body: new Uint8Array(await item.file.arrayBuffer()), ContentType: item.fileType === 'application/octet-stream' ? 'application/octet-stream' : item.fileType, ContentDisposition: `attachment; filename=${safeName(item.file.name)}` }));
+          await getS3().send(new PutObjectCommand({ Bucket: bucket, Key: object_key, Body: new Uint8Array(await item.file.arrayBuffer()), ContentType: item.fileType === 'application/octet-stream' ? 'application/octet-stream' : item.fileType, ContentDisposition: `attachment; filename=${safeName(item.file.name)}` }));
           uploaded.push({ object_key, file_name: item.file.name, file_size: item.file.size, file_type: item.fileType, is_image: item.isImage });
         }
         const created = await db.from('customer_service_messages').insert({ id: messageId, ticket_id: ticketId, sender_id: user.id, sender_role: isAdmin ? 'administrator' : 'client', message, reply_to_id: replyToId }).select(messageSelect).single();
@@ -132,7 +131,7 @@ Deno.serve(async (request) => {
         if (complete.error) throw complete.error;
         return json(complete.data, 201);
       } catch (cause) {
-        await Promise.allSettled(uploaded.map((attachment) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: attachment.object_key }))));
+        await Promise.allSettled(uploaded.map((attachment) => getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key: attachment.object_key }))));
         await db.from('customer_service_messages').delete().eq('id', messageId);
         throw cause;
       }

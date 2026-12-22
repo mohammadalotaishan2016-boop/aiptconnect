@@ -4,9 +4,9 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
-  S3Client,
 } from "https://esm.sh/@aws-sdk/client-s3@3.637.0?target=deno&bundle";
 import { getSignedUrl } from "https://esm.sh/@aws-sdk/s3-request-presigner@3.637.0?target=deno&bundle";
+import { getS3 } from '../_shared/document-storage.ts'; // S3 client created on first use (a module-level client crashed every request when AWS is not set)
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -35,15 +35,7 @@ const documentTypes: Record<string, string> = {
   svg: "image/svg+xml",
 };
 const allowedDocumentTypes = new Set(Object.values(documentTypes));
-const region = Deno.env.get("AWS_REGION")!;
 const bucket = Deno.env.get("AWS_S3_BUCKET")!;
-const s3 = new S3Client({
-  region,
-  credentials: {
-    accessKeyId: Deno.env.get("AWS_ACCESS_KEY_ID")!,
-    secretAccessKey: Deno.env.get("AWS_SECRET_ACCESS_KEY")!,
-  },
-});
 
 const timelineSelect = "id,project_id,procedure_id,timeline_date,description,created_by,created_at,updated_at,procedure:procedures(id,description,service_id,color_indication),documents:project_timeline_documents(id,document_name,document_size,document_type,created_at,deleted_at)";
 
@@ -134,7 +126,7 @@ async function uploadDocuments(files: Array<{ file: File; documentType: string }
   try {
     for (const { file, documentType } of files) {
       const object_key = `notifications/timelines/${projectId}/${timelineId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-      await s3.send(new PutObjectCommand({
+      await getS3().send(new PutObjectCommand({
         Bucket: bucket,
         Key: object_key,
         Body: new Uint8Array(await file.arrayBuffer()),
@@ -144,14 +136,14 @@ async function uploadDocuments(files: Array<{ file: File; documentType: string }
     }
     return uploaded;
   } catch (cause) {
-    await Promise.allSettled(uploaded.map((document) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
+    await Promise.allSettled(uploaded.map((document) => getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
     throw cause;
   }
 }
 
 async function removeDocumentsFromStorage(keys: string[]) {
   if (!keys.length) return;
-  await Promise.all(keys.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key }))));
+  await Promise.all(keys.map((Key) => getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key }))));
 }
 
 async function getTimeline(db: ReturnType<typeof createClient>, timelineId: string) {
@@ -231,7 +223,7 @@ Deno.serve(async (request) => {
       const disposition = requestedDisposition === "attachment" ? "attachment" : "inline";
       const documentName = safeFileName(document.document_name);
       return json({
-        url: await getSignedUrl(s3, new GetObjectCommand({
+        url: await getSignedUrl(getS3(), new GetObjectCommand({
           Bucket: bucket,
           Key: document.object_key,
           ResponseContentDisposition: `${disposition}; filename="${documentName}"`,
@@ -263,7 +255,7 @@ Deno.serve(async (request) => {
         await audit(db, user.id, "create", created);
         return json(created, 201);
       } catch (cause) {
-        await Promise.allSettled(documents.map((document) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
+        await Promise.allSettled(documents.map((document) => getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
         throw cause;
       }
     }
@@ -297,7 +289,7 @@ Deno.serve(async (request) => {
         await audit(db, user.id, "update", updated, before);
         return json(updated);
       } catch (cause) {
-        await Promise.allSettled(documents.map((document) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
+        await Promise.allSettled(documents.map((document) => getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }))));
         throw cause;
       }
     }
@@ -316,7 +308,7 @@ Deno.serve(async (request) => {
       if (!document) return json({ error: "Timeline document not found." }, 404);
       const { error: updateError } = await db.from("project_timeline_documents").update({ deleted_at: new Date().toISOString() }).eq("id", documentId).is("deleted_at", null);
       if (updateError) throw updateError;
-      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }));
+      await getS3().send(new DeleteObjectCommand({ Bucket: bucket, Key: document.object_key }));
       const updated = await getTimeline(db, timelineId);
       if (updated) await audit(db, user.id, "update", updated, before);
       return new Response(null, { status: 204, headers: cors });
