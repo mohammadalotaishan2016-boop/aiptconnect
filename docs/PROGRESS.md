@@ -1920,3 +1920,12 @@ Client + administrator login (`/login`, `/login-admin`): 38/40 PASS — validati
 ## Staff company name optional (2026-12-22, user: "make company name optional for staff"; same branch `task/client-profile-validation`; Edge Function NOT deployed)
 **Changed:** `account` Edge Function + `app/account/page.tsx`: for staff (administrator / sub_administrator) the company name may be empty; when given it must be 2-255 characters. Label "Company (optional)" for staff. Empty is stored as '' (`profiles.company_name` is NOT NULL). Clients unchanged (read-only, kept by the server).
 **Tests (local, real accounts):** 10/10 — label, administrator saves with empty company, one-letter company refused (page and API), API empty company 200, client still cannot change company; full profile suite 25/25 again. Both profiles back to original values. `tsc` 0.
+
+## Client notifications (Client Updates) validation (2026-12-22, user approved plan; branch `task/client-notifications-validation`)
+**Page:** `/client-dashboard/notifications` = `ClientUpdatesFeed` (filter bar on the loaded Laravel list; no submit form).
+**Fixed:**
+- Bug: every update said "Acknowledgement required"; now acknowledged ones say "Acknowledged" (the route already sent `acknowledged`). Style `.client-update-ack-done` (tokens).
+- `ClientReference.tsx` shared loader (also requirements, trademarks): network failure -> "Unable to load. Please check your connection and try again." (no raw "Failed to fetch"); no session / 401 -> "Your session has ended. Please log in again." (exported `CLIENT_SESSION_ENDED`, `CLIENT_LOAD_FAILED`); the updates feed shows a Log in link for it.
+- Search limited to 100 characters; "Read more" has `aria-controls` to its text.
+**Tests (local, real client login; list simulated for cases):** 17/17 — real load (local Laravel has no updates: "No client updates are available yet."), network down + Retry, session ended + Log in link, count, pagination, Acknowledged / Acknowledgement required / no tag, aria-controls, search, no-match, clear, country and section filters, 100-character limit, no page errors. Requirements page still loads. `tsc` 0.
+**Not in scope / open:** clients cannot acknowledge an update (no Laravel endpoint found) — separate feature. `/client-dashboard/projects` shows "Unable to load project data." locally: Edge Functions `projects`, `customer-service`, `timelines` create the S3 client at module load and crash without AWS settings (`ERR_INVALID_ARG_TYPE`), same fix as `account`/statements (shared lazy `getS3()`) — follow-up task.

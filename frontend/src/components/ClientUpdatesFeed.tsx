@@ -1,13 +1,17 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ReferenceCountryBadge, ReferenceSearchIcon, useClientReferenceData } from './ClientReference';
+import { CLIENT_SESSION_ENDED, ReferenceCountryBadge, ReferenceSearchIcon, useClientReferenceData } from './ClientReference';
+import { LOGIN_PATHS } from '../lib/auth/role-routing';
 import TablePagination from './TablePagination';
 import { COUNTRIES } from '../lib/countries';
 
 type ClientUpdate = {
   id: string; title: string; section: string | null; country: string | null;
-  summary: string; body: string; requires_acknowledgement: boolean; published_at: string | null;
+  summary: string; body: string; requires_acknowledgement: boolean; acknowledged?: boolean; published_at: string | null;
 };
+/** Longest search text (the list is searched in the browser). */
+const SEARCH_MAX = 100;
 type UpdatesResponse = { data: ClientUpdate[]; available?: boolean };
 type SortOrder = 'newest' | 'oldest';
 
@@ -72,12 +76,14 @@ export default function ClientUpdatesFeed() {
     {loading ? <div className="requirements-list" role="status" aria-label="Loading client updates">
       {[0, 1, 2].map(index => <div key={index} className="requirements-card client-update-skeleton" aria-hidden="true"><span /><span /></div>)}
     </div>
-      : error ? <p className="requirements-error" role="alert">{error} <button type="button" className="requirements-secondary" onClick={retry}>Retry</button></p>
+      : error ? <p className="requirements-error" role="alert">{error} {error === CLIENT_SESSION_ENDED
+        ? <Link className="requirements-secondary" href={LOGIN_PATHS.client}>Log in</Link>
+        : <button type="button" className="requirements-secondary" onClick={retry}>Retry</button>}</p>
       : !updates.length ? <div className="requirements-empty"><p>No client updates are available yet.</p></div>
       : <>
         <div className="requirements-filters client-updates-filters client-update-rise" style={rise(1)}>
           <label>Search
-            <span className="client-updates-search"><ReferenceSearchIcon /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Title, text, country…" /></span>
+            <span className="client-updates-search"><ReferenceSearchIcon /><input type="search" value={query} maxLength={SEARCH_MAX} onChange={event => setQuery(event.target.value.slice(0, SEARCH_MAX))} placeholder="Title, text, country…" /></span>
           </label>
           <label>Country
             <select value={country} onChange={event => setCountry(event.target.value)}>
@@ -115,10 +121,13 @@ export default function ClientUpdatesFeed() {
               <div className="requirements-card-content">
                 <h2>{update.title}</h2>
                 {update.summary && <p className="client-update-text">{update.summary}</p>}
-                {isOpen && more && <p className="client-update-text client-update-body">{update.body}</p>}
-                {more && <button type="button" className="requirements-expand" aria-expanded={isOpen} onClick={() => toggle(update.id)}>{isOpen ? 'Show less' : 'Read more'}</button>}
+                {isOpen && more && <p className="client-update-text client-update-body" id={`client-update-body-${update.id}`}>{update.body}</p>}
+                {more && <button type="button" className="requirements-expand" aria-expanded={isOpen} aria-controls={`client-update-body-${update.id}`} onClick={() => toggle(update.id)}>{isOpen ? 'Show less' : 'Read more'}</button>}
               </div>
-              <div className="requirements-card-actions">{update.requires_acknowledgement && <span className="client-update-ack">Acknowledgement required</span>}</div>
+              {/* Acknowledged updates say so; only open ones still ask for an acknowledgement. */}
+              <div className="requirements-card-actions">{update.requires_acknowledgement && (update.acknowledged
+                ? <span className="client-update-ack client-update-ack-done">Acknowledged</span>
+                : <span className="client-update-ack">Acknowledgement required</span>)}</div>
             </article>;
           })}</div>}
         {filtered.length > PAGE_SIZES[0] && <TablePagination page={current} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} pageSizeOptions={PAGE_SIZES} />}

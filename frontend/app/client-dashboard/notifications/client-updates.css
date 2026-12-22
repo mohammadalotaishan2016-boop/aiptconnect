@@ -7,6 +7,8 @@
 .client-update-text { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .client-update-body { padding-top: 8px; border-top: 1px solid var(--req-border); }
 .client-update-ack { display: inline-flex; border-radius: 5px; background: var(--req-tint); color: var(--req-ink); padding: 3px 9px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+/* Already acknowledged: outlined, lighter than the open request. */
+.client-update-ack-done { background: transparent; border: 1px solid var(--req-border); font-weight: 400; }
 
 /* Rise: header, filters, toolbar, then each card fade in and move up, one after another (delay capped). */
 .client-update-rise { animation: client-update-rise .45s cubic-bezier(.22, .61, .36, 1) both; animation-delay: calc(min(var(--i, 0), 10) * 80ms); }

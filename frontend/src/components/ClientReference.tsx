@@ -10,19 +10,30 @@ const referenceCache = new BoundedTtlCache<string, unknown>(32, 2_000);
 export function invalidateClientReferenceCache(pathPrefix: string) {
   referenceCache.deleteWhere(key => key.slice(key.indexOf(':') + 1).startsWith(pathPrefix));
 }
+/** Shown when the client is no longer signed in (pages can offer a login link when they see it). */
+export const CLIENT_SESSION_ENDED = 'Your session has ended. Please log in again.';
+/** Shown instead of the browser's raw network error ("Failed to fetch"). */
+export const CLIENT_LOAD_FAILED = 'Unable to load. Please check your connection and try again.';
+
 export async function clientReferenceRequest<T>(path: string): Promise<T> {
   const supabase = getSupabaseBrowserClient();
   const session = (await supabase?.auth.getSession())?.data.session;
-  if (!session) throw Error('Please sign in.');
+  if (!session) throw Error(CLIENT_SESSION_ENDED);
   const cacheKey = `${session.user.id}:${path}`;
   const cached = referenceCache.get(cacheKey);
   if (cached !== undefined) return cached as T;
   // Paths starting with /api/ are this app's own server routes (cookie session); others are Edge Functions.
-  const response = path.startsWith('/api/')
-    ? await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-    : await fetchSupabaseFunction(path, { headers: { Authorization: `Bearer ${session.access_token}` } });
+  let response: Response;
+  try {
+    response = path.startsWith('/api/')
+      ? await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      : await fetchSupabaseFunction(path, { headers: { Authorization: `Bearer ${session.access_token}` } });
+  } catch {
+    throw Error(CLIENT_LOAD_FAILED);
+  }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(body.error || 'Unable to load client data.');
+  if (response.status === 401) throw Error(CLIENT_SESSION_ENDED);
+  if (!response.ok) throw Error(typeof body.error === 'string' && body.error ? body.error : 'Unable to load client data.');
   const recordCount = Array.isArray(body) ? body.length : Array.isArray(body?.data) ? body.data.length : 1;
   referenceCache.set(cacheKey, body, 60_000, recordCount);
   return body as T;
