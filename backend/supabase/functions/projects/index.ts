@@ -184,6 +184,13 @@ async function audit(db: ReturnType<typeof createClient>, actorId: string, actio
   if (error) throw error;
 }
 
+/**
+ * Search text for the PostgREST or() filter below: characters that end or split that filter (comma, brackets, double
+ * quote, backslash) become spaces,
+ * at most 100 characters. "Smith, John" searches for "Smith John" instead of breaking the query.
+ */
+const searchText = (value: string | null) => (value ?? '').replace(/[,()"\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 200, headers: cors });
   const token = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
@@ -276,7 +283,7 @@ Deno.serve(async (request) => {
       const serviceId = url.searchParams.get('service_id');
       const matterType = url.searchParams.get('matter_type');
       const approvalStatus = url.searchParams.get('approval_status');
-      const search = (url.searchParams.get('search') ?? '').trim();
+      const search = searchText(url.searchParams.get('search'));
       if (matterType && !matterTypes.has(matterType)) return json({ error: 'Choose a valid application type.' }, 400);
       if (approvalStatus && !['draft', 'pending', 'approved', 'rejected'].includes(approvalStatus)) return json({ error: 'Choose a valid approval status.' }, 400);
       const restore = profile.role === 'administrator' && url.searchParams.get('restore') === 'true';
@@ -363,6 +370,13 @@ Deno.serve(async (request) => {
     }
     if (error.name === 'PermanentRedirect' || error.name === 'AuthorizationHeaderMalformed' || /region/i.test(error.message ?? '')) {
       return json({ error: 'AWS rejected the project image bucket region. Set AWS_REGION to the bucket region and redeploy the Projects function.' }, 502);
+    }
+    // Database errors carry a code: log the details, show a friendly message (validation messages have no code).
+    const dbError = cause as { code?: string; message?: string };
+    if (dbError.code) {
+      console.error('projects_failed', dbError.code, dbError.message);
+      if (dbError.code === '23505') return json({ error: 'A project with these details already exists.' }, 409);
+      return json({ error: request.method === 'GET' ? 'Unable to load projects right now. Please try again.' : 'Unable to save the project right now. Please try again.' }, 500);
     }
     return json({ error: error.message ?? 'Request failed.' }, 400);
   }
