@@ -4,6 +4,7 @@ import ActionIcon from '../../src/components/ActionIcon';
 import InviteClientUserModal from '../../src/components/InviteClientUserModal';
 import InviteUserModal from '../../src/components/InviteUserModal';
 import LaravelRegistrationsPanel from '../../src/components/LaravelRegistrationsPanel';
+import PendingRegistrationsPanel from '../../src/components/PendingRegistrationsPanel';
 import DeviceManagementPanel from '../../src/components/DeviceManagementPanel';
 import LaravelLinksPanel from '../../src/components/LaravelLinksPanel';
 import './laravel-links.css';
@@ -106,6 +107,8 @@ export default function UsersPage() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
   const [invitationBusy, setInvitationBusy] = useState<string | null>(null);
+  // L5a: client portal registrations waiting for approval in Laravel (counted in "Need approval").
+  const [pendingRegistrations, setPendingRegistrations] = useState(0);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -147,6 +150,12 @@ export default function UsersPage() {
     const timer = window.setInterval(() => void load(), 30000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  // /users?tab=pending (from the /overview "Pending Client Approvals" card) opens that tab.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    if (requested === 'pending' || requested === 'invitations') setTab(requested);
+  }, []);
 
   useEffect(() => {
     if (tab === 'invitations') void loadInvitations();
@@ -391,7 +400,7 @@ export default function UsersPage() {
   );
   const stats = [
     ['Total users', users.length, 'view'],
-    ['Pending approval', users.filter((user) => user.approval_status === 'pending').length, 'view'],
+    ['Pending approval', users.filter((user) => user.approval_status === 'pending').length + pendingRegistrations, 'view'],
     ['Suspended', users.filter((user) => user.approval_status === 'suspended').length, 'hide'],
     ['Locked', users.filter((user) => user.locked).length, 'hide'],
   ] as const;
@@ -438,7 +447,7 @@ export default function UsersPage() {
             {tabButton(
               'pending',
               'Need approval',
-              users.filter((user) => user.approval_status === 'pending').length,
+              users.filter((user) => user.approval_status === 'pending').length + pendingRegistrations,
             )}
             {tabButton(
               'approved',
@@ -537,6 +546,7 @@ export default function UsersPage() {
               </div>
             </div>
           )}
+          <PendingRegistrationsPanel visible={tab === 'pending'} onNotice={setNotice} onTotal={setPendingRegistrations} />
           {tab !== 'invitations' && (<><div className="users-toolbar">
             <label className="users-search-field" aria-label="Search users">
               <ActionIcon name="view" />

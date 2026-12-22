@@ -2,7 +2,7 @@ import { requireRole } from './guards';
 import { callInviteUserFunction } from './invite-user';
 import {
   laravelApprovedRegistrations, laravelReportRegistrationInvitation,
-  type LaravelApprovedRegistration, type LaravelInvitationStatus,
+  type LaravelApprovedRegistration, type LaravelInvitationStatus, type LaravelReviewer,
 } from './laravel-api';
 import { can } from './permissions';
 import { createAdminClient, createServerClient } from './supabase/server';
@@ -28,7 +28,25 @@ export async function requireInviter(): Promise<{ accessToken: string }> {
   return { accessToken: session.access_token };
 }
 
-type InvitationRow = { id: string; email: string; consumed_at: string | null; revoked_at: string | null; expires_at: string | null };
+/**
+ * Shared permission map: only roles with `approve_pending_user` (administrator) may view, approve or reject Laravel
+ * registrations. Returns the signed-in administrator's identity for Laravel's audit history (from the session and
+ * `profiles`, never from the request body).
+ */
+export async function requireRegistrationReviewer(): Promise<LaravelReviewer> {
+  const { user, profile } = await requireRole(['administrator', 'sub_administrator', 'client']);
+  if (!can(profile.role, 'approve_pending_user')) {
+    throw Object.assign(Error('Administrator access is required.'), { status: 403 });
+  }
+  const supabase = await createServerClient();
+  const { data } = await supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle();
+  const email = (user.email ?? '').trim().toLowerCase();
+  if (!email) throw Object.assign(Error('Your account has no email address.'), { status: 403 });
+  const name = (data?.full_name ?? '').trim() || email;
+  return { id: user.id, name: name.slice(0, 255), email };
+}
+
+type InvitationRow ={ id: string; email: string; consumed_at: string | null; revoked_at: string | null; expires_at: string | null };
 
 /**
  * Brings Laravel up to date from Supabase `user_invitations` (by email): a consumed invitation -> "accepted";

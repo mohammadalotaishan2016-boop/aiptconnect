@@ -2,6 +2,7 @@
 import TablePagination from '../../src/components/TablePagination';
 import ActionIcon from '../../src/components/ActionIcon';
 import SystemStatusCard from '../../src/components/SystemStatusCard';
+import PendingApprovalsCard from '../../src/components/PendingApprovalsCard';
 import ExternalIntegrationCard from '../../src/components/ExternalIntegrationCard';
 
 
@@ -286,6 +287,7 @@ export default function Overview() {
     </header>
 
     <SystemStatusCard />
+    <PendingApprovalsCard />
 
     {error && <section className="overview-message overview-message-error" role="alert"><b>Dashboard data could not be loaded.</b><span>{error}</span><button type="button" onClick={() => void loadSummary()}>Try again</button></section>}
 

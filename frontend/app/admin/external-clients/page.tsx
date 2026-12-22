@@ -6,6 +6,7 @@ import {
   Alert, Box, Button, Chip, IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography,
 } from '@mui/material';
+import Link from 'next/link';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -29,6 +30,7 @@ const SOURCES: SourceOption[] = [
   { key: 'patent_clients', label: 'Patent Clients' },
   { key: 'accounting_clients', label: 'Accounting Clients' },
   { key: 'portal_clients', label: 'Client Portal Accounts' },
+  { key: 'portal_registrations_pending', label: 'Client Portal Accounts – Pending Approval' },
   // Core Reference
   { key: 'countries', label: 'Countries' },
   { key: 'associates', label: 'Associates' },
@@ -117,6 +119,18 @@ const COLUMNS: Record<string, { key: string; label: string }[]> = {
     { key: 'department', label: 'Department Access' },
     { key: 'last_login_at', label: 'Last Login' },
     { key: 'created_at', label: 'Created' },
+  ],
+  portal_registrations_pending: [
+    { key: 'id', label: '#' },
+    { key: 'reference', label: 'Registration No.' },
+    { key: 'company_name', label: 'Company' },
+    { key: 'contact_person', label: 'Contact Person' },
+    { key: 'email', label: 'Email' },
+    { key: 'username', label: 'Username' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'country', label: 'Country' },
+    { key: 'city', label: 'City' },
+    { key: 'submitted_at', label: 'Registration Date' },
   ],
   countries: [
     { key: 'id', label: '#' },
@@ -579,6 +593,12 @@ export default function ExternalDataPage() {
             />
           </Stack>
         </Stack>
+
+        {source === 'portal_registrations_pending' && (
+          <Alert severity="info" sx={{ m: 2 }}>
+            To approve or reject a registration, open <Link href="/users?tab=pending">Users → Need approval</Link>.
+          </Alert>
+        )}
 
         {error && (
           <Alert

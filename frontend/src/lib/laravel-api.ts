@@ -496,6 +496,148 @@ export async function laravelReportRegistrationInvitation(
   }
 }
 
+// ─── L5a: AIPTConnect administrators review pending Laravel registrations (/users -> Need approval) ─────────────
+
+export type LaravelPendingRegistration = {
+  id: number;
+  reference: string;
+  username: string;
+  email: string;
+  contact_person: string;
+  company_name: string;
+  phone: string | null;
+  country: string | null;
+  city: string | null;
+  address: string | null;
+  language: string | null;
+  applicant_name: string | null;
+  applicant_address: string | null;
+  representative_name: string | null;
+  representative_title: string | null;
+  submitted_at: string | null;
+};
+
+function toPendingRegistration(row: unknown): LaravelPendingRegistration | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as Record<string, unknown>;
+  if (typeof r.id !== 'number' || !Number.isInteger(r.id) || typeof r.email !== 'string' || r.status !== 'pending') return null;
+  return {
+    id: r.id,
+    reference: text(r.reference) ?? `#${r.id}`,
+    username: text(r.username) ?? '',
+    email: r.email.trim().toLowerCase(),
+    contact_person: text(r.contact_person) ?? '',
+    company_name: text(r.company_name) ?? '',
+    phone: text(r.phone),
+    country: text(r.country),
+    city: text(r.city),
+    address: text(r.address),
+    language: text(r.language),
+    applicant_name: text(r.applicant_name),
+    applicant_address: text(r.applicant_address),
+    representative_name: text(r.representative_name),
+    representative_title: text(r.representative_title),
+    submitted_at: text(r.submitted_at),
+  };
+}
+
+/** GET /client/registrations/pending: registrations waiting for approval, every submitted field except the password. */
+export async function laravelPendingRegistrations(options: { page?: number; q?: string; country?: string; perPage?: number } = {}) {
+  const config = laravelConfig();
+  const url = registrationsEndpoint(config, '/client/registrations/pending');
+  url.searchParams.set('per_page', String(options.perPage ?? 25));
+  url.searchParams.set('page', String(options.page ?? 1));
+  if (options.q) url.searchParams.set('q', options.q.slice(0, 100));
+  if (options.country) url.searchParams.set('country', options.country.slice(0, 100));
+
+  const body = await signedGetJson(config, url, 'client/registrations/pending');
+  const rows = (Array.isArray(body.data) ? body.data : []).map(toPendingRegistration).filter(row => row !== null);
+  const meta = (body.meta && typeof body.meta === 'object' ? body.meta : {}) as Record<string, unknown>;
+  const number = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
+  return {
+    rows,
+    total: number(meta.total, rows.length),
+    page: number(meta.current_page, options.page ?? 1),
+    lastPage: number(meta.last_page, 1),
+  };
+}
+
+/** The signed-in AIPTConnect administrator, recorded in Laravel's registration audit history. */
+export type LaravelReviewer = { id: string; name: string; email: string };
+
+export type LaravelDecisionResult =
+  | {
+    kind: 'ok';
+    outcome: 'approved' | 'already_approved' | 'rejected' | 'already_rejected';
+    message: string;
+    registration: { id: number; reference: string; email: string; company_name: string; portal_client_id: number | null };
+  }
+  | { kind: 'refused'; status: 404 | 409 | 422; message: string; errors: Record<string, string[]> }
+  | { kind: 'failed'; message: string };
+
+const DECISION_FAILED = {
+  approve: 'The client account could not be created. The registration is still pending. Please try again.',
+  reject: 'The registration could not be rejected. Nothing was changed. Please try again.',
+} as const;
+
+/**
+ * POST /client/registrations/{id}/approve|reject. Laravel runs the same locked, idempotent service as its admin page:
+ * approve creates exactly one portal client (a repeat returns "already_approved"); a failure leaves it pending.
+ * Never throws. Laravel 5xx details are logged, never returned.
+ */
+export async function laravelDecideRegistration(
+  id: number,
+  action: 'approve' | 'reject',
+  input: { reviewer: LaravelReviewer; reason?: string },
+): Promise<LaravelDecisionResult> {
+  try {
+    const config = laravelConfig();
+    const url = registrationsEndpoint(config, `/client/registrations/${id}/${action}`);
+    const payload: Record<string, unknown> = { reviewer: input.reviewer };
+    if (action === 'reject') payload.reason = input.reason ?? '';
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload });
+    const message = laravelMessage(body, '');
+
+    if (status === 200) {
+      const data = (body && typeof body === 'object' && 'data' in body ? body.data : null) as Record<string, unknown> | null;
+      const reg = (data?.registration ?? {}) as Record<string, unknown>;
+      const outcome = data?.outcome;
+      if ((outcome === 'approved' || outcome === 'already_approved' || outcome === 'rejected' || outcome === 'already_rejected')
+        && typeof reg.id === 'number') {
+        return {
+          kind: 'ok',
+          outcome,
+          message,
+          registration: {
+            id: reg.id,
+            reference: text(reg.reference) ?? `#${reg.id}`,
+            email: typeof reg.email === 'string' ? reg.email : '',
+            company_name: text(reg.company_name) ?? '',
+            portal_client_id: typeof reg.portal_client_id === 'number' ? reg.portal_client_id : null,
+          },
+        };
+      }
+      console.error(`laravel-api: unexpected ${action} response for registration ${id}`);
+      return { kind: 'failed', message: DECISION_FAILED[action] };
+    }
+    if (status === 404 || status === 409 || status === 422) {
+      const raw = body && typeof body === 'object' && 'errors' in body ? (body.errors as Record<string, unknown> | null) : null;
+      const errors: Record<string, string[]> = {};
+      for (const [field, value] of Object.entries(raw ?? {})) {
+        const list = (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === 'string');
+        if (list.length) errors[field] = list;
+      }
+      const fallback = status === 404 ? 'This registration no longer exists.' : 'The registration could not be updated.';
+      return { kind: 'refused', status, message: (status === 422 ? Object.values(errors)[0]?.[0] : null) ?? (message || fallback), errors };
+    }
+    console.error(`laravel-api: ${action} registration ${id} not decided by Laravel (${status}):`, message.slice(0, 200));
+    return { kind: 'failed', message: DECISION_FAILED[action] };
+  } catch (cause) {
+    console.error(`laravel-api: ${action} registration ${id} failed:`, cause instanceof Error ? cause.message : cause);
+    return { kind: 'failed', message: cause instanceof LaravelApiError && cause.status === 503 ? cause.message : DECISION_FAILED[action] };
+  }
+}
+
 /** Maps any thrown error to a safe JSON status + message (auth 401/403 with their `code`, Laravel errors, else 500). */
 export function laravelErrorResponse(cause: unknown, logLabel: string): { error: string; status: number; code?: string } {
   if (cause instanceof LaravelApiError) return { error: cause.message, status: cause.status };

@@ -26,10 +26,11 @@ type ListState = { rows: Row[]; total: number; page: number; lastPage: number };
 
 const CACHE_KEY = 'aipt:laravel-registrations:v1';
 const STATUS: Record<Row['invitation_status'], { label: string; className: string; action: string }> = {
-  awaiting: { label: 'Waiting for invitation', className: 'pending', action: 'Invite' },
-  sent: { label: 'Invitation sent', className: 'pending', action: 'Resend' },
-  failed: { label: 'Invitation failed', className: 'revoked', action: 'Retry' },
-  account_exists: { label: 'Account already exists', className: 'expired', action: 'Retry' },
+  // Supabase invitation status, kept separate from the Laravel approval status (always "Approved" here).
+  awaiting: { label: 'Invitation Not Started', className: 'pending', action: 'Send Invitation' },
+  sent: { label: 'Invitation Sent', className: 'pending', action: 'Resend' },
+  failed: { label: 'Invitation Failed – Retry Available', className: 'revoked', action: 'Retry' },
+  account_exists: { label: 'Account Already Exists', className: 'expired', action: 'Retry' },
 };
 
 function readCache(): ListState | null {
@@ -110,12 +111,12 @@ export default function LaravelRegistrationsPanel({ onInvited }: { onInvited: (m
         <table className="users-table" aria-busy={loading}>
           <thead>
             <tr>
-              <th>Company / Reference</th>
-              <th>Contact</th>
-              <th>Email</th>
+              <th>Company / Registration No.</th>
+              <th>Contact Person</th>
+              <th>Email Address</th>
               <th>Country</th>
-              <th>Approved</th>
-              <th>Portal invitation</th>
+              <th>Approved (Laravel)</th>
+              <th>Supabase Invitation</th>
               <th aria-label="Actions"><ActionIcon name="more" /></th>
             </tr>
           </thead>
