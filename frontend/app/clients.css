@@ -488,3 +488,32 @@
 
 @media (max-width:900px) { .tenant-summary-cards { padding: 0 16px 16px; } .tenant-filters { flex-direction: column; align-items: stretch; } .reg-devices-dropdown { width: min(400px, calc(100vw - 32px)); } }
 
+
+/* ── Invitation modal (InviteUserModal): summary card, company field, message counter. Tokens only. ── */
+.invite-user-modal { width: min(100%, 640px); max-height: calc(100dvh - 32px); overflow: auto; }
+.invite-user-modal .client-modal-heading { margin: 0; padding: 26px 30px 20px; border-bottom: 1px solid var(--surface-border); }
+.invite-user-modal .client-modal-heading h2 { font-size: 26px; }
+.invite-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 22px 30px 0; padding: 16px 18px; border: 1px solid var(--primary-color-border); border-radius: 12px; background: var(--primary-color-soft); }
+.invite-summary div { min-width: 0; }
+.invite-summary dt { margin: 0 0 3px; color: var(--primary-color-active); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.invite-summary dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 700; }
+.invite-user-modal .invite-client-fields { padding: 22px 30px 24px; }
+.invite-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.invite-company-field { display: grid; gap: 8px; min-width: 0; font-size: 12px; font-weight: 800; }
+.invite-field-label { display: flex; align-items: center; gap: 4px; }
+.invite-company-selected { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 0 8px 0 13px; border: 1px solid var(--primary-color-border); border-radius: 9px; background: var(--primary-color-soft); font-size: 14px; }
+.invite-company-selected > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.invite-company-selected svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--primary-color-active); }
+.invite-company-selected .secondary { min-height: 34px; padding: 0 14px; }
+.invite-company-note { margin: 0; padding: 10px 12px; border: 1px solid var(--primary-color-border); border-radius: 9px; background: var(--primary-color-soft); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.invite-company-field small { font-weight: 500; }
+.invite-company-skeleton { display: block; height: 46px; border-radius: 9px; }
+.invite-message-label { justify-content: space-between; }
+.invite-message-label small { font-weight: 500; opacity: .7; }
+.invite-user-modal textarea { line-height: 1.55; }
+@media (max-width: 560px) {
+  .invite-user-modal .client-modal-heading { padding: 20px 18px 16px; }
+  .invite-summary { grid-template-columns: 1fr; margin: 18px 18px 0; }
+  .invite-user-modal .invite-client-fields { padding: 18px; }
+  .invite-field-row { grid-template-columns: 1fr; }
+}

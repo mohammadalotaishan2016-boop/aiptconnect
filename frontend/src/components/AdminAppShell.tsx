@@ -44,6 +44,7 @@ const adminRoutes = new Set([
   '/video-tutorials',
   '/admin-account',
   '/admin/external-clients',
+  '/admin/client-portal-accounts',
 ]);
 
 const clientRoutes = new Set([

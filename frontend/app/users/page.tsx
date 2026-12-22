@@ -12,33 +12,15 @@ import './laravel-links.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../src/lib/auth/portal-username';
+import {
+  fetchAdminUsers, fetchInvitations, formatUserDate, resendInvitationRequest, revokeInvitationRequest, updateAdminUser,
+  type AdminInvitation, type AdminUser,
+} from '../../src/lib/admin-users';
 
 /** Roles that may have a login username (profiles.username). */
 const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
 
-type User = {
-  id: string;
-  deletion_supported?: boolean;
-  deletion_policy?: 'non_admin_only';
-  profile_import_supported?: boolean;
-  client_id?: string | null;
-  client_assigned_id?: string | null;
-  email: string;
-  full_name: string;
-  company_name: string;
-  logo_url: string | null;
-  ip: string;
-  role: string;
-  max_devices: number;
-  /** Staff login username (administrator / sub_administrator only); null when not set. */
-  username?: string | null;
-  approval_status: 'pending' | 'approved' | 'rejected' | 'suspended';
-  account_status: 'active' | 'inactive';
-  failed_login_attempts: number;
-  locked: boolean;
-  last_login_at: string | null;
-  registration_date: string | null;
-};
+type User = AdminUser;
 type Tab =
   | 'all'
   | 'clients'
@@ -51,27 +33,8 @@ type Tab =
   | 'locked'
   | 'invitations';
 
-type Invitation = {
-  id: string;
-  email: string;
-  role: string;
-  client_id: string | null;
-  client_name: string | null;
-  max_devices: number;
-  expires_at: string;
-  consumed_at: string | null;
-  revoked_at: string | null;
-  created_at: string;
-  invited_by_name: string | null;
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
-};
-const formatDate = (value: string | null) =>
-  value
-    ? new Intl.DateTimeFormat('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(new Date(value))
-    : 'Never';
+type Invitation = AdminInvitation;
+const formatDate = formatUserDate;
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]),
@@ -117,12 +80,10 @@ export default function UsersPage() {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user.id) setCurrentUserId(session.user.id);
       }
-      const response = await fetch('/api/admin/users');
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(body.error || 'Unable to load users.');
-      setUsers(body as User[]);
+      const body = await fetchAdminUsers();
+      setUsers(body);
       setError('');
-      return body as User[];
+      return body;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load users.');
       return null;
@@ -134,10 +95,7 @@ export default function UsersPage() {
   const loadInvitations = useCallback(async () => {
     setInvitationsLoading(true);
     try {
-      const res = await fetch('/api/invitation/list');
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Error(body.error || 'Unable to load invitations.');
-      setInvitations(body as Invitation[]);
+      setInvitations(await fetchInvitations());
     } catch {
       // non-fatal: tab just shows empty
     } finally {
@@ -223,13 +181,7 @@ export default function UsersPage() {
   ) => {
     setBusy(user.id);
     try {
-      const response = await fetch(`/api/admin/users/${user.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(body.error || 'Unable to update user.');
+      const body = await updateAdminUser(user.id, payload);
       setNotice(payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message);
       const refreshed = await load();
       // L3a: after approving a client, ask the administrator to confirm its Laravel records (optional; can be done later).
@@ -247,13 +199,7 @@ export default function UsersPage() {
   const revokeInvitation = async (invId: string) => {
     setInvitationBusy(invId);
     try {
-      const res = await fetch('/api/invitation/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invitation_id: invId }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Error(body.error || 'Unable to revoke invitation.');
+      await revokeInvitationRequest(invId);
       setNotice('Invitation revoked.');
       await loadInvitations();
     } catch (cause) {
@@ -266,13 +212,7 @@ export default function UsersPage() {
   const resendInvitation = async (invId: string) => {
     setInvitationBusy(invId);
     try {
-      const res = await fetch('/api/invitation/resend', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invitation_id: invId }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw Error(body.error || 'Unable to resend invitation.');
+      const body = await resendInvitationRequest(invId);
       setNotice(body.email_delivered === false ? 'Invitation renewed but email could not be delivered. Check SES configuration.' : 'Invitation resent.');
       await loadInvitations();
     } catch (cause) {

@@ -1,0 +1,4 @@
+/* Client Portal Accounts: only what the shared /users styles do not cover. Theme tokens only. */
+.users-page .cpa-skeleton { display: block; height: 14px; min-width: 40px; border-radius: 4px; }
+.users-page .cpa-section-title { display: block; margin: 16px 16px 0; font-size: 16px; }
+.users-page .cpa-locked { margin-left: 6px; }

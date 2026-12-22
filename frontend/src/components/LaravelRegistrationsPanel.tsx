@@ -142,7 +142,7 @@ export default function LaravelRegistrationsPanel({ onInvited }: { onInvited: (m
                     <div className="user-actions">
                       <button
                         type="button"
-                        onClick={() => setInviting({ id: row.id, email: row.email, reference: row.reference, companyName: row.company_name })}
+                        onClick={() => setInviting({ id: row.id, email: row.email, reference: row.reference, companyName: row.company_name, contactPerson: row.contact_person })}
                         title={`${status.action} invitation for ${row.email}`}
                       >
                         {status.action}

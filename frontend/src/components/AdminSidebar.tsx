@@ -44,6 +44,7 @@ const navigation: NavigationItem[] = [
   { href: '/overview', label: 'Overview', icon: 'overview' },
   { href: '/projects', label: 'Projects', icon: 'projects' },
   { href: '/users', label: 'Users Registered', icon: 'clients' },
+  { href: '/admin/client-portal-accounts', label: 'Client Portal Accounts', icon: 'clients' },
   { href: '/clients', label: 'Tenants', icon: 'clients' },
   { href: '/countries', label: 'Countries', icon: 'countries' },
   { href: '/requirements', label: 'Requirements', icon: 'procedures' },

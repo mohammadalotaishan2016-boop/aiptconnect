@@ -16,16 +16,16 @@ import { createAdminClient, createServerClient } from './supabase/server';
 /** Statuses shown in the list: everything not yet accepted. */
 export const OPEN_INVITATION_STATUSES: readonly LaravelInvitationStatus[] = ['awaiting', 'failed', 'sent', 'account_exists'];
 
-/** Shared permission map: only roles with `invite_user` (administrator). Returns the caller's access token. */
-export async function requireInviter(): Promise<{ accessToken: string }> {
-  const { profile } = await requireRole(['administrator', 'sub_administrator', 'client']);
+/** Shared permission map: only roles with `invite_user` (administrator). Returns the caller's id and access token. */
+export async function requireInviter(): Promise<{ accessToken: string; userId: string }> {
+  const { user, profile } = await requireRole(['administrator', 'sub_administrator', 'client']);
   if (!can(profile.role, 'invite_user')) {
     throw Object.assign(Error('Administrator access is required.'), { status: 403 });
   }
   const supabase = await createServerClient();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw Object.assign(Error('Authentication is required.'), { status: 401 });
-  return { accessToken: session.access_token };
+  return { accessToken: session.access_token, userId: user.id };
 }
 
 /**
@@ -97,10 +97,60 @@ export async function listOpenRegistrations(page: number) {
   return { ...result, rows };
 }
 
-export type InviteInput = { clientId: string; maxDevices: number; invitationMessage: string | null };
+export type InviteInput = { maxDevices: number; invitationMessage: string | null };
+
+/** ilike pattern for an exact, case-insensitive name match (% _ \ escaped). */
+const exactName = (name: string) => name.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+/**
+ * The AIPTConnect company (Supabase `clients`) for an approved registration, by the company name Laravel holds
+ * (never from the browser). Exact, case-insensitive match first; otherwise the company is created once, with the
+ * same minimal fields as the existing "Invite Client" flow (name, email, Active, next assigned_id) plus an audit log.
+ * Phone, address, country and client type stay empty for the Tenants page. A retry finds the company by name.
+ */
+async function resolveRegistrationCompany(
+  registration: { company_name: string; email: string },
+  actorId: string,
+): Promise<{ id: string; created: boolean } | { error: string }> {
+  const name = registration.company_name.trim().slice(0, 255);
+  if (name.length < 2) return { error: 'This registration has no company name. Add the company in Laravel first.' };
+  const db = createAdminClient();
+  const find = async () => {
+    const { data, error } = await db.from('clients').select('id').ilike('company_name', exactName(name))
+      .is('deleted_at', null).order('created_at', { ascending: true }).limit(1);
+    if (error) throw error;
+    return data?.[0]?.id ?? null;
+  };
+
+  const existing = await find();
+  if (existing) return { id: existing, created: false };
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { data: last, error: lastError } = await db.from('clients').select('assigned_id')
+      .order('assigned_id', { ascending: false }).limit(1).maybeSingle();
+    if (lastError) throw lastError;
+    const { data: created, error } = await db.from('clients').insert({
+      assigned_id: (last?.assigned_id ?? 0) + 1, company_name: name, email: registration.email,
+      status: 'Active', notes: '', created_by: actorId,
+    }).select('id, assigned_id, company_name, email, status').single();
+    if (!error && created) {
+      const { error: auditError } = await db.from('audit_logs').insert({
+        actor_id: actorId, entity_type: 'client', entity_id: created.id, action: 'create',
+        before_data: null, after_data: { ...created, source: 'laravel_registration_invite' },
+      });
+      if (auditError) console.error('laravel-registrations: company audit log failed:', auditError.message);
+      return { id: created.id, created: true };
+    }
+    // 23505: another request created the company or took the assigned_id at the same moment -> look again / retry.
+    if (error?.code !== '23505') throw error;
+    const raced = await find();
+    if (raced) return { id: raced, created: false };
+  }
+  return { error: 'The company could not be created right now. Please try again.' };
+}
 
 export type InviteOutcome =
-  | { kind: 'sent'; emailDelivered: boolean; laravelUpdated: boolean; email: string; reference: string }
+  | { kind: 'sent'; emailDelivered: boolean; laravelUpdated: boolean; email: string; reference: string; companyCreated: boolean }
   | { kind: 'account_exists'; laravelUpdated: boolean; email: string }
   | { kind: 'not_found' }
   | { kind: 'already_accepted' }
@@ -111,7 +161,9 @@ export type InviteOutcome =
  * the browser). A repeat revokes the previous open invitation (invite-user) and never creates a second account
  * or a second Laravel client.
  */
-export async function inviteRegistration(registrationId: number, accessToken: string, input: InviteInput): Promise<InviteOutcome> {
+export async function inviteRegistration(
+  registrationId: number, caller: { accessToken: string; userId: string }, input: InviteInput,
+): Promise<InviteOutcome> {
   const { rows } = await laravelApprovedRegistrations({
     statuses: [...OPEN_INVITATION_STATUSES, 'accepted'], id: registrationId, perPage: 1,
   });
@@ -119,11 +171,22 @@ export async function inviteRegistration(registrationId: number, accessToken: st
   if (!registration) return { kind: 'not_found' };
   if (registration.invitation_status === 'accepted') return { kind: 'already_accepted' };
 
-  const upstream = await callInviteUserFunction(accessToken, {
+  // An existing account would make invite-user refuse (409): check first so no company is created for nothing.
+  const lookup = await createAdminClient().rpc('find_auth_user_id_by_email', { p_email: registration.email });
+  if (lookup.error) throw lookup.error;
+  if (lookup.data) {
+    const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, { status: 'account_exists' });
+    return { kind: 'account_exists', laravelUpdated, email: registration.email };
+  }
+
+  const company = await resolveRegistrationCompany(registration, caller.userId);
+  if ('error' in company) return { kind: 'failed', status: 422, error: company.error, laravelUpdated: false };
+
+  const upstream = await callInviteUserFunction(caller.accessToken, {
     action: 'create',
     email: registration.email,
     role: 'client',
-    client_id: input.clientId,
+    client_id: company.id,
     max_devices: input.maxDevices,
     ...(input.invitationMessage ? { invitation_message: input.invitationMessage } : {}),
   });
@@ -140,7 +203,7 @@ export async function inviteRegistration(registrationId: number, accessToken: st
     const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, emailDelivered
       ? { status: 'sent', supabase_invitation_id: body.invitation_id }
       : { status: 'failed', supabase_invitation_id: body.invitation_id, error: 'Invitation created but the email could not be delivered.' });
-    return { kind: 'sent', emailDelivered, laravelUpdated, email: registration.email, reference: registration.reference };
+    return { kind: 'sent', emailDelivered, laravelUpdated, email: registration.email, reference: registration.reference, companyCreated: company.created };
   }
   if (upstream.status === 409 && body.code === 'account_exists') {
     const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, { status: 'account_exists' });

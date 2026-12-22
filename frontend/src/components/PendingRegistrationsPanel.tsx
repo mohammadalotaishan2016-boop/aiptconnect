@@ -174,7 +174,7 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
       onNotice(typeof body.message === 'string' && body.message ? body.message : `Registration ${registration.reference} updated.`);
       void refreshAll();
       if (kind === 'approve' && (body.outcome === 'approved' || body.outcome === 'already_approved')) {
-        setInviting({ id: registration.id, email: registration.email, reference: registration.reference, companyName: registration.company_name });
+        setInviting({ id: registration.id, email: registration.email, reference: registration.reference, companyName: registration.company_name, contactPerson: registration.contact_person });
       }
     } catch {
       setDialogError('Unable to reach the service. Check your connection. Nothing was changed.');
