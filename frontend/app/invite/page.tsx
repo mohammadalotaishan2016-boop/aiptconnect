@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../src/components/AuthCard';
+import { AuthField, EyeIcon, LockIcon } from '../../src/components/AuthFieldParts';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 type InvitationInfo = {
@@ -207,29 +208,32 @@ export default function InvitePage() {
                   />
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="inv-password">Password <em>*</em></label>
-                  <div className="password-field">
-                    <input
-                      id="inv-password"
-                      type={showPw ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Choose a password"
-                      disabled={busy}
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="pw-toggle"
-                      onClick={() => setShowPw((v) => !v)}
-                      aria-label={showPw ? 'Hide password' : 'Show password'}
-                    >
-                      {showPw ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
+                {/* Same password box as the login page (.field + lock icon + eye button, app/auth-centered.css); not inside
+                    .form-group, whose input border rule would draw a second box inside the field. */}
+                <div>
+                  <AuthField
+                    id="inv-password"
+                    label="Password"
+                    icon={<LockIcon />}
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Choose a password"
+                    disabled={busy}
+                    autoComplete="new-password"
+                    trailing={(
+                      <button
+                        type="button"
+                        className="eye"
+                        onClick={() => setShowPw((v) => !v)}
+                        aria-label={showPw ? 'Hide password' : 'Show password'}
+                      >
+                        <EyeIcon shown={showPw} />
+                      </button>
+                    )}
+                  />
                   {password && (
                     <ul className="strength-list" aria-live="polite">
                       <li className={strengthChecks[0] ? 'met' : ''}>At least 8 characters</li>

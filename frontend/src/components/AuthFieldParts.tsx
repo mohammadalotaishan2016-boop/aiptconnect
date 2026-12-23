@@ -57,6 +57,22 @@ export function FieldError({ id, message }: { id: string; message: FieldMessage 
   );
 }
 
+/** Padlock icon for password fields. */
+export function LockIcon() {
+  return (
+    <span className="field-icon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+    </span>
+  );
+}
+
+/** Eye icon for the show/hide password button (`.eye`): open while hidden, crossed out while shown. */
+export function EyeIcon({ shown }: { shown: boolean }) {
+  return shown
+    ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A10.6 10.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17.4 17.4 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
+    : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="3" /></svg>;
+}
+
 /** Envelope icon for email fields. */
 export function EmailIcon() {
   return (

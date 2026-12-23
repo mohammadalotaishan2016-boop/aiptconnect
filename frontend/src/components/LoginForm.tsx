@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { AuthCard } from './AuthCard';
-import { EmailIcon, FieldError, type FieldMessage } from './AuthFieldParts';
+import { EmailIcon, EyeIcon, FieldError, LockIcon, type FieldMessage } from './AuthFieldParts';
 import { safeLocalStorage, safeSessionStorage } from '../lib/safe-storage';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -334,7 +334,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             Password <em>*</em>
           </label>
           <div className={`field ${passwordError ? 'invalid' : ''}`}>
-            <span className="field-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
+            <LockIcon />
             <input
               id="password"
               ref={passwordInput}
@@ -352,9 +352,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               onClick={() => setShowPassword(!showPassword)}
             >
-              {showPassword
-                ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A10.6 10.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17.4 17.4 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
-                : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="3" /></svg>}
+              <EyeIcon shown={showPassword} />
             </button>
           </div>
           {passwordError && <FieldError id="password-error" message={passwordError} />}
