@@ -19,6 +19,11 @@ verify_jwt = false
 [functions.login-otp]
 verify_jwt = false
 
+# Public actions verify/accept are called without a user session (invitation link page); create, resend,
+# revoke and list check the administrator inside the function (authenticate()).
+[functions.invite-user]
+verify_jwt = false
+
 [functions.company-registration]
 verify_jwt = false
 
