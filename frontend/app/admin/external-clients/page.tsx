@@ -382,8 +382,11 @@ function normalizeRow(row: Row): Row {
 
 const EMPTY_ROWS: Row[] = [];
 
+/** `origin: 'aiptconnect'` = rows from AIPTConnect (Supabase) because the connected Laravel does not offer the source. */
+type SourceResult = { rows: Row[]; origin: 'laravel' | 'aiptconnect' };
+
 /** Loads one source through the admin API route (server-side signing). */
-async function fetchSource(src: string): Promise<Row[]> {
+async function fetchSource(src: string): Promise<SourceResult> {
   const response = await fetch(`/api/admin/external-clients?source=${encodeURIComponent(src)}`, {
     method: 'GET',
     cache: 'no-store',
@@ -391,7 +394,10 @@ async function fetchSource(src: string): Promise<Row[]> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw Error(body.error || 'Unable to load data.');
   const list = body?.data?.data ?? body?.data ?? [];
-  return Array.isArray(list) ? list.map(normalizeRow) : [];
+  return {
+    rows: Array.isArray(list) ? list.map(normalizeRow) : [],
+    origin: body?.origin === 'aiptconnect' ? 'aiptconnect' : 'laravel',
+  };
 }
 
 function formatCell(value: unknown, key: string): string {
@@ -452,7 +458,8 @@ export default function ExternalDataPage() {
     queryFn: () => fetchSource(source),
     staleTime: 0,
   });
-  const rows = data ?? EMPTY_ROWS;
+  const rows = data?.rows ?? EMPTY_ROWS;
+  const fromAiptConnect = data?.origin === 'aiptconnect';
   const loading = isPending;
   const refreshing = isFetching && !isPending;
   const error = queryError ? queryError.message || 'Unable to load data.' : '';
@@ -597,6 +604,13 @@ export default function ExternalDataPage() {
         {source === 'portal_registrations_pending' && (
           <Alert severity="info" sx={{ m: 2 }}>
             To approve or reject a registration, open <Link href="/users?tab=pending">Users → Need approval</Link>.
+          </Alert>
+        )}
+
+        {fromAiptConnect && (
+          <Alert severity="info" sx={{ m: 2 }}>
+            The connected Laravel system does not share client portal accounts, so this list shows the client accounts
+            stored in AIPTConnect. Country and Department Access are not stored there.
           </Alert>
         )}
 
