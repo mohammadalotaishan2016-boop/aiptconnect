@@ -1,7 +1,8 @@
 import { requireRole } from './guards';
 import { callInviteUserFunction } from './invite-user';
+import { STAFF_USERNAME } from './auth/portal-username';
 import {
-  laravelApprovedRegistrations, laravelReportRegistrationInvitation,
+  laravelApprovedRegistrations, laravelPendingRegistrations, laravelReportRegistrationInvitation,
   type LaravelApprovedRegistration, type LaravelInvitationStatus, type LaravelReviewer,
 } from './laravel-api';
 import { can } from './permissions';
@@ -97,7 +98,25 @@ export async function listOpenRegistrations(page: number) {
   return { ...result, rows };
 }
 
-export type InviteInput = { maxDevices: number; invitationMessage: string | null };
+/** `username`: the client's login username from the pending registration (Laravel), when known. */
+export type InviteInput = { maxDevices: number; invitationMessage: string | null; username?: string | null };
+
+/**
+ * The login username a PENDING registration chose, read from Laravel (never taken from the browser: the browser
+ * only sends the reference to search by). Lowercase; null when not found or not a valid login username, in which
+ * case the client logs in with the email only.
+ */
+export async function pendingRegistrationUsername(registrationId: number, reference: string): Promise<string | null> {
+  const search = reference.trim().slice(0, 100);
+  if (!search) return null;
+  try {
+    const { rows } = await laravelPendingRegistrations({ q: search, perPage: 5 });
+    const username = rows.find(row => row.id === registrationId)?.username.trim().toLowerCase() ?? '';
+    return STAFF_USERNAME.test(username) ? username : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Invite options from a request body (invite route and "Approve & send access"). */
 export function parseInviteInput(input: Record<string, unknown>): InviteInput | { error: string } {
@@ -263,6 +282,7 @@ export async function inviteRegistration(
     client_id: company.id,
     max_devices: input.maxDevices,
     ...(input.invitationMessage ? { invitation_message: input.invitationMessage } : {}),
+    ...(input.username ? { username: input.username } : {}),
   });
   if (upstream.text === null) {
     const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, { status: 'failed', error: upstream.error });

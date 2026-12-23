@@ -159,7 +159,7 @@ export default function InvitePage() {
 
               <form onSubmit={(e) => void submit(e)} noValidate>
                 <div className="form-group">
-                  <label htmlFor="inv-email">{invitation.role === 'client' ? 'Login email (your username)' : 'Email'}</label>
+                  <label htmlFor="inv-email">{invitation.role === 'client' ? 'Login email' : 'Email'}</label>
                   <input
                     id="inv-email"
                     type="email"

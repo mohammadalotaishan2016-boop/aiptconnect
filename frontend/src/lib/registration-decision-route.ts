@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { laravelDecideRegistration, laravelErrorResponse } from './laravel-api';
 import {
-  describeInviteOutcome, inviteRegistration, parseInviteInput, requireInviter, requireRegistrationReviewer,
+  describeInviteOutcome, inviteRegistration, parseInviteInput, pendingRegistrationUsername, requireInviter, requireRegistrationReviewer,
 } from './laravel-registrations';
 import { readJsonBody } from './read-json-body';
 
@@ -51,6 +51,8 @@ export async function handleRegistrationDecision(
     const caller = sendAccess ? await requireInviter() : null;
     const options = sendAccess ? parseInviteInput(input) : null;
     if (options && 'error' in options) return NextResponse.json({ error: options.error }, { status: 400, headers });
+    // The client's login username, read while the registration is still pending (after approval Laravel no longer lists it).
+    if (options) options.username = await pendingRegistrationUsername(Number(id), typeof input.reference === 'string' ? input.reference : '');
 
     const result = await laravelDecideRegistration(Number(id), action, { reviewer, reason, notifyApplicant: !sendAccess });
     if (result.kind === 'refused') {

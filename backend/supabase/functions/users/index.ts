@@ -184,11 +184,9 @@ Deno.serve(async (request) => {
 
       // role / max_devices / username — fetch before_data for audit
       let roleMaxBefore: Record<string, unknown> = {};
-      let currentRole: string | null = null;
       if (body.role !== undefined || body.max_devices !== undefined || body.username !== undefined) {
         const { data: before } = await db.from('profiles').select('role,max_devices,username').eq('id', id).maybeSingle();
         if (before) {
-          currentRole = before.role;
           roleMaxBefore = { role: before.role, max_devices: before.max_devices, ...(body.username !== undefined ? { username: before.username } : {}) };
         }
       }
@@ -196,17 +194,13 @@ Deno.serve(async (request) => {
         const allowedRoles = ['administrator', 'client', 'sub_administrator'];
         if (!allowedRoles.includes(String(body.role))) return json({ error: 'Role must be administrator, client, or sub_administrator.' }, 400);
         updates.role = String(body.role);
-        // Staff usernames only: a staff account changed to client loses its username (clients use their Laravel username).
-        if (updates.role === 'client') updates.username = null;
       }
       if (body.username !== undefined) {
-        // Staff login username (L4b). Empty = remove. Lowercase, 3–64 letters, numbers, dashes or underscores.
-        // The Next.js route has already checked it against Laravel client portal usernames.
+        // Login username (staff since L4b, clients since 2026-12-23). Empty = remove. Lowercase, 3–64 letters,
+        // numbers, dashes or underscores; unique across all accounts (profiles_username_key).
         const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : body.username === null ? '' : null;
         if (username === null || (username && !/^[a-z0-9_-]{3,64}$/.test(username))) return json({ error: 'Username must be 3–64 letters, numbers, dashes or underscores.' }, 400);
-        const finalRole = String(updates.role ?? currentRole ?? '');
-        if (username && finalRole !== 'administrator' && finalRole !== 'sub_administrator') return json({ error: 'Only administrator and sub-administrator accounts can have a username. Clients log in with their client portal username.' }, 400);
-        if (updates.role !== 'client') updates.username = username || null;
+        updates.username = username || null;
       }
       if (body.max_devices !== undefined) {
         const md = Math.round(Number(body.max_devices));

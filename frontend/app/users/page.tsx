@@ -17,9 +17,6 @@ import {
   type AdminInvitation, type AdminUser,
 } from '../../src/lib/admin-users';
 
-/** Roles that may have a login username (profiles.username). */
-const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
-
 type User = AdminUser;
 type Tab =
   | 'all'
@@ -258,7 +255,7 @@ export default function UsersPage() {
       if (editRole !== editUser.role) payload.role = editRole;
       if (editMaxDevices !== (editUser.max_devices ?? 1)) payload.max_devices = editMaxDevices;
       const username = editUsername.trim().toLowerCase();
-      if (STAFF_ROLES.has(editRole) && username !== (editUser.username ?? '')) {
+      if (username !== (editUser.username ?? '')) {
         if (username && !STAFF_USERNAME.test(username)) { setEditError(`Username: ${STAFF_USERNAME_HINT}`); return; }
         payload.username = username || null;
       }
@@ -710,23 +707,21 @@ export default function UsersPage() {
                 <option value="sub_administrator">Sub-administrator</option>
               </select>
             </label>
-            {STAFF_ROLES.has(editRole) && (
-              <label style={{ display: 'block', marginBottom: '14px' }}>
-                <span style={{ display: 'block', marginBottom: '4px', fontWeight: 600 }}>Login username <small style={{ fontWeight: 400, opacity: 0.6 }}>(optional; staff can log in with it or their email)</small></span>
-                <input
-                  type="text"
-                  value={editUsername}
-                  onChange={(e) => setEditUsername(e.target.value)}
-                  disabled={editBusy}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="e.g. jsmith"
-                  aria-describedby="edit-username-hint"
-                  style={{ width: '100%' }}
-                />
-                <small id="edit-username-hint" style={{ display: 'block', marginTop: '4px', opacity: 0.6 }}>{STAFF_USERNAME_HINT} Leave empty to remove.</small>
-              </label>
-            )}
+            <label style={{ display: 'block', marginBottom: '14px' }}>
+              <span style={{ display: 'block', marginBottom: '4px', fontWeight: 600 }}>Login username <small style={{ fontWeight: 400, opacity: 0.6 }}>(optional; the user can log in with it or their email)</small></span>
+              <input
+                type="text"
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                disabled={editBusy}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="e.g. jsmith"
+                aria-describedby="edit-username-hint"
+                style={{ width: '100%' }}
+              />
+              <small id="edit-username-hint" style={{ display: 'block', marginTop: '4px', opacity: 0.6 }}>{STAFF_USERNAME_HINT} Leave empty to remove.</small>
+            </label>
             <label style={{ display: 'block', marginBottom: '16px' }}>
               <span style={{ display: 'block', marginBottom: '4px', fontWeight: 600 }}>Max devices <small style={{ fontWeight: 400, opacity: 0.6 }}>(1–10)</small></span>
               <input

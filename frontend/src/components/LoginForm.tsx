@@ -21,10 +21,10 @@ const PORTAL_TEXT: Record<LoginPortal, {
   client: {
     title: 'Welcome Back',
     subtitle: 'Glad to see you again. Log in to your account.',
-    loginLabel: 'Email',
-    loginPlaceholder: 'Enter your email address',
-    requiredLogin: ['Email is required.', 'Enter your email (e.g., name@domain.com).'],
-    invalidLogin: ['The email you entered is not valid!', 'Enter your email (e.g., name@domain.com).'],
+    loginLabel: 'Email or username',
+    loginPlaceholder: 'Enter your email or username',
+    requiredLogin: ['Email or username is required.', 'Enter your email (e.g., name@domain.com) or your username.'],
+    invalidLogin: ['The email or username you entered is not valid!', 'Enter your email (e.g., name@domain.com) or your username.'],
   },
   admin: {
     title: 'Administrator Login',
@@ -104,7 +104,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
         setEmail(activatedEmail);
         passwordInput.current?.focus();
       }
-      setNotice('Your account is active. Log in with your email address and your new password.');
+      setNotice('Your account is active. Log in with your email address (or username) and your new password.');
     }
     if (params.get('config_error') === 'supabase') {
       setServerError('Supabase configuration is missing. Please contact support or try again after deployment configuration is restored.');
@@ -460,7 +460,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <h2 id="invalid-title">Invalid credentials</h2>
             <p>
               {(() => {
-                // Client page: name only what was typed (email by default; a username only with Laravel sign-in).
+                // Client page: name only what was typed (email or username).
                 const incorrect = portal === 'client'
                   ? `The ${modal.isEmail ? 'email' : 'username'} or password is incorrect.`
                   : 'The email, username or password is incorrect.';

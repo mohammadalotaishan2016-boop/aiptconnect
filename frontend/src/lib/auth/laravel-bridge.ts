@@ -61,7 +61,8 @@ const isStaffRole = (role: unknown) => role === 'administrator' || role === 'sub
  * The email of the staff (administrator / sub_administrator) account with this username (profiles.username,
  * lowercase), or null. Service role; throws on lookup errors.
  */
-async function findStaffEmailByUsername(username: string): Promise<string | null> {
+/** The account (email + role) that owns this login username (profiles.username, any role), or null. */
+async function findAccountByUsername(username: string): Promise<{ email: string; role: string | null } | null> {
   const admin = createAdminClient();
   const { data: profile, error } = await admin
     .from('profiles')
@@ -69,14 +70,15 @@ async function findStaffEmailByUsername(username: string): Promise<string | null
     .eq('username', username.trim().toLowerCase())
     .maybeSingle();
   if (error) throw error;
-  if (!profile || !isStaffRole(profile.role)) return null;
+  if (!profile) return null;
   const { data, error: userError } = await admin.auth.admin.getUserById(profile.id);
   if (userError) throw userError;
-  return data.user?.email?.toLowerCase() ?? null;
+  const email = data.user?.email?.toLowerCase();
+  return email ? { email, role: profile.role } : null;
 }
 
 /** Why a login is refused before any password check. */
-export type LoginRefusal = 'not_staff' | 'staff_account' | 'username_not_supported';
+export type LoginRefusal = 'not_staff' | 'staff_account' | 'not_client';
 
 export type LoginAuthority =
   | { authority: 'supabase'; email: string; viaUsername: boolean }
@@ -92,14 +94,16 @@ export type LoginAuthority =
  * refused ('not_staff').
  *
  * /login: clients only. A staff email or staff username is refused ('staff_account'). Clients are checked by
- * clientLoginAuthority(): Supabase (default; email only, client profiles have no username, so every username is
- * refused with 'username_not_supported' before any lookup) or Laravel (email or Laravel portal username).
+ * clientLoginAuthority(): Supabase (default; client email, or a client username from profiles.username resolved
+ * to the account email; an unknown username is refused with 'not_client') or Laravel (email or Laravel username).
  */
 export async function resolveLoginAuthority(login: string, isEmail: boolean, portal: LoginPortal): Promise<LoginAuthority> {
   if (portal === 'admin') {
     if (!isEmail) {
-      const email = await findStaffEmailByUsername(login);
-      return email ? { authority: 'supabase', email, viaUsername: true } : { authority: 'refused', reason: 'not_staff' };
+      const account = await findAccountByUsername(login);
+      return account && isStaffRole(account.role)
+        ? { authority: 'supabase', email: account.email, viaUsername: true }
+        : { authority: 'refused', reason: 'not_staff' };
     }
     const role = (await findProfileByEmail(login))?.profile.role;
     return isStaffRole(role) ? { authority: 'supabase', email: login, viaUsername: false } : { authority: 'refused', reason: 'not_staff' };
@@ -107,8 +111,12 @@ export async function resolveLoginAuthority(login: string, isEmail: boolean, por
 
   const viaLaravel = clientLoginAuthority() === 'laravel';
   if (!isEmail) {
-    if (!viaLaravel) return { authority: 'refused', reason: 'username_not_supported' };
-    return (await findStaffEmailByUsername(login)) ? { authority: 'refused', reason: 'staff_account' } : { authority: 'laravel' };
+    const account = await findAccountByUsername(login);
+    if (account && isStaffRole(account.role)) return { authority: 'refused', reason: 'staff_account' };
+    if (viaLaravel) return { authority: 'laravel' };
+    return account?.role === 'client'
+      ? { authority: 'supabase', email: account.email, viaUsername: true }
+      : { authority: 'refused', reason: 'not_client' };
   }
   const role = (await findProfileByEmail(login))?.profile.role;
   if (isStaffRole(role)) return { authority: 'refused', reason: 'staff_account' };

@@ -120,7 +120,10 @@ export default function InviteUserModal({ onClose, onSent, registration, approve
       const payload: Record<string, unknown> = registration
         ? { max_devices: maxDevices }
         : { email: email.trim(), role, max_devices: maxDevices };
-      if (approve) payload.send_access = true;
+      if (approve) {
+        payload.send_access = true;
+        payload.reference = registration?.reference; // only to find the registration's username in Laravel
+      }
       if (needsCompany) payload.client_id = companyId;
       if (invitationMessage.trim()) payload.invitation_message = invitationMessage.trim();
       const url = !registration

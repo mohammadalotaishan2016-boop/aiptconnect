@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SESv2Client, SendEmailCommand } from "https://esm.sh/@aws-sdk/client-sesv2@3.637.0?target=deno&bundle";
 import { createCircuitBreaker } from "../_shared/circuit-breaker.ts";
+import { sendSmtpEmail, smtpConfigFromEnv } from "../_shared/smtp-email.ts";
 
 const sesBreaker = createCircuitBreaker({ name: "ses-invite", failureThreshold: 3, cooldownMs: 60_000, timeoutMs: 15_000 });
 
@@ -16,6 +17,8 @@ const json = (body: unknown, status = 200) =>
   });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Login username format (profiles.username / user_invitations.username). */
+const USERNAME_RE = /^[a-z0-9_-]{3,64}$/;
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (c) =>
@@ -66,13 +69,16 @@ async function sendInvitationEmail(opts: {
   maxDevices: number;
   expiresAt: string;
   invitationMessage: string | null;
+  username?: string | null;
 }): Promise<void> {
   const region = Deno.env.get("AWS_SES_REGION") || Deno.env.get("AWS_REGION") || "eu-north-1";
   const accessKeyId = Deno.env.get("AWS_SES_ACCESS_KEY_ID") || Deno.env.get("AWS_ACCESS_KEY_ID");
   const secretAccessKey = Deno.env.get("AWS_SES_SECRET_ACCESS_KEY") || Deno.env.get("AWS_SECRET_ACCESS_KEY");
   const from = Deno.env.get("SES_FROM_EMAIL");
-  if (!accessKeyId || !secretAccessKey || !from) {
-    throw Error("Invitation email is not configured. Check SES credentials in Supabase secrets.");
+  // SMTP (SMTP_* secrets, e.g. Amazon SES SMTP) when set, otherwise the SES API (AWS_SES_* + SES_FROM_EMAIL).
+  const smtp = smtpConfigFromEnv();
+  if (!smtp && (!accessKeyId || !secretAccessKey || !from)) {
+    throw Error("Invitation email is not configured. Set the SMTP_* or SES secrets in Supabase.");
   }
   const appUrl = Deno.env.get("APP_URL")?.replace(/\/$/, "");
   if (!appUrl) {
@@ -102,7 +108,8 @@ async function sendInvitationEmail(opts: {
 <h2>AIAPAIT Client Portal &ndash; Your account is approved</h2>
 ${clientMessage}
 <table cellpadding="6" style="border-collapse:collapse;margin:12px 0;">
-  <tr><td><strong>Login email (username):</strong></td><td>${escapeHtml(opts.email)}</td></tr>
+  <tr><td><strong>Login email:</strong></td><td>${escapeHtml(opts.email)}</td></tr>
+  ${opts.username ? `<tr><td><strong>Username:</strong></td><td>${escapeHtml(opts.username)}</td></tr>` : ""}
   ${opts.clientName ? `<tr><td><strong>Company:</strong></td><td>${escapeHtml(opts.clientName)}</td></tr>` : ""}
   <tr><td><strong>Login page:</strong></td><td><a href="${loginUrl}">${escapeHtml(loginUrl)}</a></td></tr>
 </table>
@@ -110,7 +117,7 @@ ${clientMessage}
 <p><a href="${inviteUrl}" style="display:inline-block;padding:12px 24px;background:#17a2b8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold;">SET YOUR PASSWORD</a></p>
 <p>If the button does not work, open this link:<br/><a href="${inviteUrl}">${escapeHtml(inviteUrl)}</a></p>
 <h3>Step 2 &ndash; Log in</h3>
-<p>Log in at <a href="${loginUrl}">${escapeHtml(loginUrl)}</a> with your email address and the password you set.</p>
+<p>Log in at <a href="${loginUrl}">${escapeHtml(loginUrl)}</a> with your email address${opts.username ? " or your username" : ""} and the password you set.</p>
 <p><strong>Important:</strong></p>
 <ul>
   <li>The password link works once and expires on ${expirationDate}. Ask the AIAPAIT Administration Team to resend it if it expires.</li>
@@ -120,17 +127,7 @@ ${clientMessage}
 <p>Best regards,<br/>AIAPAIT Administration Team</p>`.trim(),
   };
 
-  const ses = new SESv2Client({ region, credentials: { accessKeyId, secretAccessKey } });
-  await sesBreaker.call(() => ses.send(
-    new SendEmailCommand({
-      FromEmailAddress: from,
-      Destination: { ToAddresses: [opts.email] },
-      Content: {
-        Simple: {
-          Subject: { Data: opts.role === "client" ? clientEmail.subject : "AIP&T – Verify Your Company Invitation", Charset: "UTF-8" },
-          Body: {
-            Html: {
-              Data: opts.role === "client" ? clientEmail.html : `
+  const adminHtml = `
 <h2>AIP&amp;T &ndash; Company Invitation</h2>
 <p>Hello,</p>
 <p>You have been invited to join the AIP&amp;T Management System.</p>
@@ -153,13 +150,20 @@ ${messageLine}
   <li>Your company assignment and maximum device limit are managed by AIP&amp;T Administration.</li>
   <li>If you did not expect this invitation, please contact the AIP&amp;T Administration Team.</li>
 </ul>
-<p>Best regards,<br/>AIP&amp;T Administration Team</p>
-              `.trim(),
-              Charset: "UTF-8",
-            },
-          },
-        },
-      },
+<p>Best regards,<br/>AIP&amp;T Administration Team</p>`.trim();
+
+  const subject = opts.role === "client" ? clientEmail.subject : "AIP&T – Verify Your Company Invitation";
+  const html = opts.role === "client" ? clientEmail.html : adminHtml;
+  if (smtp) {
+    await sesBreaker.call(() => sendSmtpEmail(smtp, { to: opts.email, subject, html }));
+    return;
+  }
+  const ses = new SESv2Client({ region, credentials: { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! } });
+  await sesBreaker.call(() => ses.send(
+    new SendEmailCommand({
+      FromEmailAddress: from!,
+      Destination: { ToAddresses: [opts.email] },
+      Content: { Simple: { Subject: { Data: subject, Charset: "UTF-8" }, Body: { Html: { Data: html, Charset: "UTF-8" } } } },
     }),
   ));
 }
@@ -225,7 +229,7 @@ Deno.serve(async (request) => {
     const tokenHash = await sha256(rawToken);
     const { data: inv, error: invError } = await db
       .from("user_invitations")
-      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at, invited_by")
+      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at, invited_by, username")
       .eq("token_hash", tokenHash)
       .maybeSingle();
     if (invError) return json({ error: "Unable to verify invitation." }, 500);
@@ -275,9 +279,19 @@ Deno.serve(async (request) => {
     if (inv.role === "client" && inv.client_id) {
       profileInsert.client_id = inv.client_id;
     }
-    const { error: profileError } = await db
+    // Login username from the registration, only while no other account uses it (else: email login only).
+    if (inv.username) {
+      const { data: owner } = await db.from("profiles").select("id").eq("username", inv.username).maybeSingle();
+      if (!owner) profileInsert.username = inv.username;
+    }
+    let { error: profileError } = await db
       .from("profiles")
       .upsert(profileInsert, { onConflict: "id" });
+    if (profileError?.code === "23505" && profileInsert.username) {
+      // Taken at the same moment by another account: keep the account, without the username.
+      delete profileInsert.username;
+      ({ error: profileError } = await db.from("profiles").upsert(profileInsert, { onConflict: "id" }));
+    }
     if (profileError) {
       // Clean up the created auth user to avoid orphaned accounts
       await db.auth.admin.deleteUser(userId).catch(() => undefined);
@@ -304,6 +318,9 @@ Deno.serve(async (request) => {
     const clientId: string | null = body.client_id ? String(body.client_id) : null;
     const maxDevices = Number(body.max_devices ?? 1);
     const invitationMessage: string | null = body.invitation_message ? String(body.invitation_message).trim() : null;
+    // Client login username (from the approved registration). Invalid or missing: none (email login only).
+    const requestedUsername = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+    let username: string | null = role === "client" && USERNAME_RE.test(requestedUsername) ? requestedUsername : null;
 
     if (!EMAIL_RE.test(email)) return json({ error: "A valid email address is required." }, 400);
     if (!["administrator", "client"].includes(role)) return json({ error: "Role must be 'administrator' or 'client'." }, 400);
@@ -314,6 +331,24 @@ Deno.serve(async (request) => {
     const { data: existingUserId } = await db.rpc("find_auth_user_id_by_email", { p_email: email });
     if (existingUserId) {
       return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
+    }
+
+    // A repeat invitation without a username (e.g. Retry) keeps the username of this email's earlier invitation.
+    if (role === "client" && !username) {
+      const { data: earlier } = await db
+        .from("user_invitations")
+        .select("username")
+        .eq("email", email)
+        .not("username", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      username = earlier?.username ?? null;
+    }
+    // A username another account already has is neither stored nor emailed (the client would get one that never works).
+    if (username) {
+      const { data: owner } = await db.from("profiles").select("id").eq("username", username).maybeSingle();
+      if (owner) username = null;
     }
 
     // The partial unique index on (lower(email)) where active enforces one-active-per-email.
@@ -337,6 +372,7 @@ Deno.serve(async (request) => {
         client_id: clientId,
         max_devices: maxDevices,
         invitation_message: invitationMessage,
+        username,
         token_hash: tokenHash,
         expires_at: expiresAt,
         invited_by: caller.userId,
@@ -361,9 +397,10 @@ Deno.serve(async (request) => {
 
     let emailDelivered = true;
     try {
-      await sendInvitationEmail({ email, role, token: rawToken, clientName, maxDevices, expiresAt, invitationMessage });
-    } catch {
+      await sendInvitationEmail({ email, role, token: rawToken, clientName, maxDevices, expiresAt, invitationMessage, username });
+    } catch (error) {
       emailDelivered = false;
+      console.error(JSON.stringify({ level: "error", message: "invite_email_failed", error: error instanceof Error ? error.message : "unknown" }));
     }
 
     // Audit log — never expose the token hash
@@ -386,7 +423,7 @@ Deno.serve(async (request) => {
 
     const { data: inv, error: fetchError } = await db
       .from("user_invitations")
-      .select("id, email, role, client_id, max_devices, invitation_message, consumed_at, revoked_at, client:clients(company_name)")
+      .select("id, email, role, client_id, max_devices, invitation_message, username, consumed_at, revoked_at, client:clients(company_name)")
       .eq("id", invitationId)
       .maybeSingle();
     if (fetchError || !inv) return json({ error: "Invitation not found." }, 404);
@@ -411,6 +448,7 @@ Deno.serve(async (request) => {
         client_id: inv.client_id,
         max_devices: inv.max_devices,
         invitation_message: inv.invitation_message,
+        username: inv.username ?? null,
         token_hash: tokenHash,
         expires_at: expiresAt,
         invited_by: caller.userId,
@@ -429,9 +467,11 @@ Deno.serve(async (request) => {
         clientName: clientRow?.company_name ?? null,
         maxDevices: inv.max_devices, expiresAt,
         invitationMessage: inv.invitation_message ?? null,
+        username: inv.username ?? null,
       });
-    } catch {
+    } catch (error) {
       emailDelivered = false;
+      console.error(JSON.stringify({ level: "error", message: "invite_email_failed", error: error instanceof Error ? error.message : "unknown" }));
     }
 
     // Audit log

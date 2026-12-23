@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { COUNTRIES, countryFlag } from '../../src/lib/countries';
 import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
-import { PORTAL_USERNAME, PORTAL_USERNAME_HINT } from '../../src/lib/auth/portal-username';
+import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../src/lib/auth/portal-username';
 import { passwordContainsPersonalInfo, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 import { safeSessionStorage } from '../../src/lib/safe-storage';
 
@@ -409,8 +409,8 @@ export default function RegisterPage() {
     if (!E164.test(e164Phone)) add('localPhone', 'Enter a valid phone number (digits only after the country code).');
 
     if (kind === 'new_company') {
-      // Laravel portal username (Laravel checks that it is unique)
-      if (!PORTAL_USERNAME.test(username.trim())) add('username', username.trim() ? PORTAL_USERNAME_HINT : 'Choose a username.');
+      // Login username (Laravel checks that it is unique): 3–64 characters so it can be used on /login.
+      if (!STAFF_USERNAME.test(username.trim().toLowerCase())) add('username', username.trim() ? STAFF_USERNAME_HINT : 'Choose a username.');
 
       // Laravel portal_clients profile + Power of Attorney fields
       const extra = newClientSchema.safeParse({
