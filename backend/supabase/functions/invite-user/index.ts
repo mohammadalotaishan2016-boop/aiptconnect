@@ -195,7 +195,7 @@ Deno.serve(async (request) => {
     const tokenHash = await sha256(rawToken);
     const { data: inv, error: invError } = await db
       .from("user_invitations")
-      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at")
+      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at, invited_by")
       .eq("token_hash", tokenHash)
       .maybeSingle();
     if (invError) return json({ error: "Unable to verify invitation." }, 500);
@@ -228,12 +228,18 @@ Deno.serve(async (request) => {
     }
     const userId = created.user.id;
 
-    // Insert profile row (the trigger may have already created one; upsert to be safe)
+    // Insert profile row (the trigger may have already created one; upsert to be safe).
+    // Administrator-invited users are pre-approved (CLAUDE.md): active AND approved when they accept, approved by
+    // the administrator who sent the invitation — never left in "Need approval".
     const profileInsert: Record<string, unknown> = {
       id: userId,
       full_name: fullName,
       role: inv.role,
       status: "active",
+      account_status: "active",
+      approval_status: "approved",
+      approved_at: new Date().toISOString(),
+      approved_by: inv.invited_by ?? null,
       max_devices: inv.max_devices,
     };
     if (inv.role === "client" && inv.client_id) {
