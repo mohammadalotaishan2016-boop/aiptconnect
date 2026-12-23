@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../src/components/AuthCard';
-import { AUTH_FIELD_MAX, AuthField, type FieldMessage } from '../../src/components/AuthFieldParts';
+import { AUTH_FIELD_MAX, AuthField, EyeIcon, type FieldMessage } from '../../src/components/AuthFieldParts';
 import { PASSWORD_RULES, PASSWORD_RULES_MESSAGE, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 import { endBrowserSession } from '../../src/lib/auth/end-session';
 import { LOGIN_PATHS } from '../../src/lib/auth/role-routing';
@@ -183,7 +183,7 @@ export default function ChangePasswordPage() {
               label="New Password"
               placeholder="Create a new password"
               autoComplete="new-password"
-              trailing={<button type="button" className="eye" aria-label={shown ? 'Hide passwords' : 'Show passwords'} onClick={() => setShown((value) => !value)}>{shown ? 'Hide' : 'Show'}</button>}
+              trailing={<button type="button" className="eye" aria-label={shown ? 'Hide passwords' : 'Show passwords'} onClick={() => setShown((value) => !value)}><EyeIcon shown={shown} /></button>}
             />
             <ul className="password-rules">
               {PASSWORD_RULES.map((rule, index) => (
