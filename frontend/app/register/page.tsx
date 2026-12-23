@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
+import { EyeIcon } from '../../src/components/AuthFieldParts';
 import { cloneElement, FormEvent, isValidElement, ReactElement, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
@@ -634,7 +635,7 @@ export default function RegisterPage() {
           <div className={`field${fieldErrors.password ? ' invalid' : ''}`} data-error-key="password">
             <input id="register-password" placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255}
               aria-invalid={fieldErrors.password ? true : undefined} aria-describedby={fieldErrors.password ? 'password-error' : undefined} required />
-            <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}>{shown ? 'Hide' : 'Show'}</button>
+            <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}><EyeIcon shown={shown} /></button>
           </div>
           {fieldErrors.password && <span className="field-error" id="password-error">{fieldErrors.password}</span>}
           <ul className="password-rules">

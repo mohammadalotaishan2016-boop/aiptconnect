@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
-import { AUTH_FIELD_MAX as FIELD_MAX, AuthField, EmailIcon, type FieldMessage } from '../../src/components/AuthFieldParts';
+import { AUTH_FIELD_MAX as FIELD_MAX, AuthField, EmailIcon, EyeIcon, type FieldMessage } from '../../src/components/AuthFieldParts';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PASSWORD_RULES, PASSWORD_RULES_MESSAGE, passwordRuleChecks } from '../../src/lib/auth/password-rules';
@@ -166,7 +166,7 @@ export default function ResetPasswordPage() {
             placeholder="Create a new password"
             type={shown ? 'text' : 'password'}
             autoComplete="new-password"
-            trailing={<button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((value) => !value)}>{shown ? 'Hide' : 'Show'}</button>}
+            trailing={<button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((value) => !value)}><EyeIcon shown={shown} /></button>}
           />
           <ul className="password-rules">
             {PASSWORD_RULES.map((rule, index) => (
