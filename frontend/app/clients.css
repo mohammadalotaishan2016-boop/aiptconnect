@@ -517,3 +517,5 @@
   .invite-user-modal .invite-client-fields { padding: 18px; }
   .invite-field-row { grid-template-columns: 1fr; }
 }
+.invite-preview-skeleton { display: block; width: 60%; height: 12px; border-radius: 4px; }
+.invite-company-existing { border-color: var(--primary-color); }

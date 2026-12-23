@@ -338,7 +338,7 @@ Deno.serve(async (request) => {
       action: "create",
       before_data: null,
       after_data: { email, role, client_id: clientId, max_devices: maxDevices, expires_at: expiresAt, email_delivered: emailDelivered },
-    }).catch(() => undefined);
+    });
 
     return json({ invitation_id: invitation.id, email_delivered: emailDelivered });
   }
@@ -406,7 +406,7 @@ Deno.serve(async (request) => {
       action: "update",
       before_data: { previous_invitation_id: invitationId, email: inv.email, action: "resend_revoked_previous" },
       after_data: { email: inv.email, role: inv.role, new_invitation_id: newInv.id, expires_at: expiresAt, email_delivered: emailDelivered },
-    }).catch(() => undefined);
+    });
 
     return json({ invitation_id: newInv.id, email_delivered: emailDelivered });
   }
@@ -438,7 +438,7 @@ Deno.serve(async (request) => {
       action: "update",
       before_data: { status: "pending" },
       after_data: { status: "revoked", revoked_at: new Date().toISOString() },
-    }).catch(() => undefined);
+    });
 
     return json({ revoked: true });
   }

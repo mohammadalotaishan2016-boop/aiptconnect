@@ -38,6 +38,25 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
   const [companiesLoading, setCompaniesLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  // From a registration: does its company already exist in AIPTConnect (exact name), and how many accounts use it.
+  const [companyPreview, setCompanyPreview] = useState<{ company_exists: boolean; company_users: number } | null>(null);
+  const [previewError, setPreviewError] = useState('');
+
+  useEffect(() => {
+    if (!registration) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/admin/laravel-registrations/${registration.id}/invite`, { cache: 'no-store' });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw Error(body.error || 'Unable to check the company.');
+        if (!cancelled) setCompanyPreview({ company_exists: Boolean(body.company_exists), company_users: Number(body.company_users) || 0 });
+      } catch (cause) {
+        if (!cancelled) setPreviewError(cause instanceof Error ? cause.message : 'Unable to check the company.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [registration]);
 
   // Invite User (no registration): the administrator picks the company the account is linked to. From a registration
   // the company is the registration's own; the server matches it by name or creates it once.
@@ -200,7 +219,17 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
                     <div className="invite-company-selected" aria-labelledby="invite-company-label">
                       <span><ActionIcon name="approve" /> {registration.companyName || '-'}</span>
                     </div>
-                    <small>The client&apos;s registered company. It is added to Tenants automatically if it is not there yet.</small>
+                    {!companyPreview && !previewError && <span className="skeleton invite-preview-skeleton" aria-label="Checking the company" />}
+                    {previewError && <small role="status">{previewError} The company is still checked when you send.</small>}
+                    {companyPreview && !companyPreview.company_exists && (
+                      <small>New company: it will be added to Tenants when you send the invitation.</small>
+                    )}
+                    {companyPreview?.company_exists && (
+                      <p className="invite-company-note invite-company-existing" role="alert">
+                        <b>Existing tenant:</b> {companyPreview.company_users} {companyPreview.company_users === 1 ? 'user' : 'users'}.
+                        This account will join that company and see its data. Check that the client really belongs to it before sending.
+                      </p>
+                    )}
                   </>
                 ) : companiesLoading ? (
                   <span className="skeleton invite-company-skeleton" aria-label="Loading companies" />

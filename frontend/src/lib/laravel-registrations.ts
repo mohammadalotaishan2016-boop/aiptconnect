@@ -102,6 +102,21 @@ export type InviteInput = { maxDevices: number; invitationMessage: string | null
 /** ilike pattern for an exact, case-insensitive name match (% _ \ escaped). */
 const exactName = (name: string) => name.replace(/[\\%_]/g, (character) => `\\${character}`);
 
+type AdminDb = ReturnType<typeof createAdminClient>;
+
+/**
+ * The oldest active company whose name equals `name` exactly (case-insensitive), or null. ilike only narrows the
+ * candidates: PostgREST also treats `*` as a wildcard, so the exact comparison is what decides. Never link a
+ * registration to a company whose name is not exactly equal.
+ */
+async function findCompanyIdByName(db: AdminDb, name: string): Promise<string | null> {
+  const wanted = name.trim().toLowerCase();
+  const { data, error } = await db.from('clients').select('id, company_name').ilike('company_name', exactName(name.trim()))
+    .is('deleted_at', null).order('created_at', { ascending: true }).limit(50);
+  if (error) throw error;
+  return (data ?? []).find((row) => row.company_name.trim().toLowerCase() === wanted)?.id ?? null;
+}
+
 /**
  * The AIPTConnect company (Supabase `clients`) for an approved registration, by the company name Laravel holds
  * (never from the browser). Exact, case-insensitive match first; otherwise the company is created once, with the
@@ -115,12 +130,7 @@ async function resolveRegistrationCompany(
   const name = registration.company_name.trim().slice(0, 255);
   if (name.length < 2) return { error: 'This registration has no company name. Add the company in Laravel first.' };
   const db = createAdminClient();
-  const find = async () => {
-    const { data, error } = await db.from('clients').select('id').ilike('company_name', exactName(name))
-      .is('deleted_at', null).order('created_at', { ascending: true }).limit(1);
-    if (error) throw error;
-    return data?.[0]?.id ?? null;
-  };
+  const find = () => findCompanyIdByName(db, name);
 
   const existing = await find();
   if (existing) return { id: existing, created: false };
@@ -147,6 +157,20 @@ async function resolveRegistrationCompany(
     if (raced) return { id: raced, created: false };
   }
   return { error: 'The company could not be created right now. Please try again.' };
+}
+
+/**
+ * Safe, specific text for a failed invite-user call. 4xx: the function's (or the gateway's) own short `error` /
+ * `message`. 5xx: never passed through (it can hold database text); the status is named instead.
+ */
+function inviteFailureMessage(status: number, body: Record<string, unknown>): string {
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status < 500) {
+    for (const value of [body.error, body.message]) {
+      if (typeof value === 'string' && value.trim() && value.length <= 300) return value.trim();
+    }
+  }
+  return `The invitation service failed (HTTP ${status}). Please try again.`;
 }
 
 export type InviteOutcome =
@@ -179,7 +203,13 @@ export async function inviteRegistration(
     return { kind: 'account_exists', laravelUpdated, email: registration.email };
   }
 
-  const company = await resolveRegistrationCompany(registration, caller.userId);
+  let company: Awaited<ReturnType<typeof resolveRegistrationCompany>>;
+  try {
+    company = await resolveRegistrationCompany(registration, caller.userId);
+  } catch (cause) {
+    console.error('laravel-registrations: company lookup/create failed:', (cause as { message?: string })?.message ?? cause);
+    company = { error: 'The company could not be added to Tenants. Please try again.' };
+  }
   if ('error' in company) return { kind: 'failed', status: 422, error: company.error, laravelUpdated: false };
 
   const upstream = await callInviteUserFunction(caller.accessToken, {
@@ -210,8 +240,35 @@ export async function inviteRegistration(
     return { kind: 'account_exists', laravelUpdated, email: registration.email };
   }
 
-  const error = typeof body.error === 'string' && body.error.length <= 300 ? body.error : 'Unable to send the invitation.';
+  // Status and body only (invite-user never returns tokens or keys); the browser gets the safe message below.
+  console.error('laravel-registrations: invite-user returned', upstream.status, upstream.text.slice(0, 500));
+
+  const error = inviteFailureMessage(upstream.status, body);
   const status = upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502;
   const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, { status: 'failed', error });
   return { kind: 'failed', status, error, laravelUpdated };
+}
+
+/**
+ * Invite window preview for ONE approved registration: its company (from Laravel) and whether that company already
+ * exists in AIPTConnect, with how many accounts already use it, so the administrator sees "existing tenant" before
+ * sending. Read only.
+ */
+export async function registrationInvitePreview(registrationId: number) {
+  const { rows } = await laravelApprovedRegistrations({
+    statuses: [...OPEN_INVITATION_STATUSES, 'accepted'], id: registrationId, perPage: 1,
+  });
+  const registration = rows.find(row => row.id === registrationId);
+  if (!registration) return null;
+  const db = createAdminClient();
+  const companyName = registration.company_name.trim();
+  const companyId = companyName.length >= 2 ? await findCompanyIdByName(db, companyName) : null;
+  let users = 0;
+  if (companyId) {
+    const { count, error } = await db.from('profiles').select('id', { count: 'exact', head: true })
+      .eq('client_id', companyId).neq('status', 'deleted');
+    if (error) throw error;
+    users = count ?? 0;
+  }
+  return { company_name: companyName, company_exists: Boolean(companyId), company_users: users };
 }
