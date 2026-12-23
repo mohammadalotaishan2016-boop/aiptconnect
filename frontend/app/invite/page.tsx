@@ -12,6 +12,8 @@ type InvitationInfo = {
   role: string;
   client_name: string | null;
   max_devices: number;
+  /** Suggested full name (clients: the registration contact person); prefills the field, still editable. */
+  full_name?: string | null;
 };
 
 type PageState = 'loading' | 'valid' | 'done' | 'error';
@@ -48,6 +50,8 @@ export default function InvitePage() {
           return;
         }
         setInvitation(body as InvitationInfo);
+        const suggestedName = typeof body.full_name === 'string' ? body.full_name.trim() : '';
+        if (suggestedName) setFullName((current) => current || suggestedName);
         setState('valid');
       } catch {
         setErrorMessage('Unable to verify the invitation. Check your connection and try again.');

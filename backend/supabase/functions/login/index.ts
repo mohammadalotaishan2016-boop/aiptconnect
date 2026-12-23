@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseUserAgent } from "../_shared/parse-user-agent.ts";
+import { runInBackground, sendEmail } from "../_shared/send-email.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -8,6 +9,40 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const MAX_FAILED_ATTEMPTS = 5;
+
+const escapeHtml = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/**
+ * "Successful login" email to a CLIENT after every successful login (user decision 2026-12-23). Sent after the
+ * response (never slows the login); a failure is only logged. Staff are not emailed.
+ */
+function notifyClientLogin(opts: { email: string; fullName: string | null; ip: string | null; userAgent: string | null }) {
+  runInBackground("login_notification_email", async () => {
+    const when = new Date().toLocaleString("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "long", timeStyle: "short" });
+    const device = parseUserAgent(opts.userAgent).device_name;
+    const appUrl = Deno.env.get("APP_URL")?.replace(/\/$/, "");
+    const changePassword = appUrl ? `<a href="${appUrl}/change-password">change your password</a>` : "change your password";
+    await sendEmail({
+      to: opts.email,
+      subject: "AIAPAIT Client Portal – Successful login",
+      html: `
+<h2>AIAPAIT Client Portal &ndash; Successful login</h2>
+<p>Hello${opts.fullName ? ` ${escapeHtml(opts.fullName)}` : ""},</p>
+<p>You have successfully logged in to your AIAPAIT Client Portal account.</p>
+<table cellpadding="6" style="border-collapse:collapse;margin:12px 0;">
+  <tr><td><strong>Account:</strong></td><td>${escapeHtml(opts.email)}</td></tr>
+  <tr><td><strong>Date and time:</strong></td><td>${escapeHtml(when)} (Saudi Arabia time)</td></tr>
+  <tr><td><strong>Device:</strong></td><td>${escapeHtml(device)}</td></tr>
+  ${opts.ip ? `<tr><td><strong>IP address:</strong></td><td>${escapeHtml(opts.ip)}</td></tr>` : ""}
+</table>
+<p>If this was you, no action is needed.</p>
+<p><strong>If this was not you,</strong> please ${changePassword} right away and contact the AIAPAIT Administration Team.</p>
+<p>Best regards,<br/>AIAPAIT Administration Team</p>`.trim(),
+    });
+    structuredLog("info", "login_notification_email_sent", {});
+  });
+}
 
 function structuredLog(level: "info" | "warn" | "error", action: string, extra?: Record<string, unknown>) {
   const entry = { timestamp: new Date().toISOString(), level, action, ...extra };
@@ -59,7 +94,7 @@ Deno.serve(async (request) => {
 
     const { data: profile } = await admin
       .from("profiles")
-      .select("id,role,status,failed_login_attempts,max_devices,client_id")
+      .select("id,role,status,failed_login_attempts,max_devices,client_id,full_name")
       .eq("id", authUserId)
       .single();
     const isAdministrator = profile?.role === "administrator";
@@ -178,6 +213,7 @@ Deno.serve(async (request) => {
       }
 
       structuredLog("info", "login_success", { userId: authUserId, fingerprint: fingerprint.slice(0, 8), durationMs: Date.now() - loginStart });
+      if (profile?.role === "client") notifyClientLogin({ email: normalizedEmail, fullName: profile.full_name ?? null, ip, userAgent });
       return json({ ok: true, email: normalizedEmail });
     }
 
@@ -238,6 +274,7 @@ Deno.serve(async (request) => {
         await admin.auth.admin.signOut(result.data.session.access_token);
       }
       structuredLog("info", "login_recovery_success", { userId: authUserId, reason: "no_active_approver", durationMs: Date.now() - loginStart });
+      if (profile?.role === "client") notifyClientLogin({ email: normalizedEmail, fullName: profile.full_name ?? null, ip, userAgent });
       return json({ ok: true, email: normalizedEmail });
     }
 

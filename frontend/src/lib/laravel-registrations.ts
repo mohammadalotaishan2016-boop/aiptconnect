@@ -283,6 +283,7 @@ export async function inviteRegistration(
     max_devices: input.maxDevices,
     ...(input.invitationMessage ? { invitation_message: input.invitationMessage } : {}),
     ...(input.username ? { username: input.username } : {}),
+    ...(registration.contact_person ? { full_name: registration.contact_person } : {}),
   });
   if (upstream.text === null) {
     const laravelUpdated = await laravelReportRegistrationInvitation(registrationId, { status: 'failed', error: upstream.error });

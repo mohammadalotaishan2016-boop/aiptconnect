@@ -109,6 +109,8 @@ export async function POST(req: NextRequest) {
         'Content-Type': 'application/json',
         apikey: publicKey,
         'x-forwarded-for': ip,
+        // The browser's user agent (device name in the device list and the client's login email), not this server's.
+        'user-agent': (req.headers.get('user-agent') ?? '').slice(0, 512),
       },
       body: JSON.stringify({ email: signInEmail, password, device_fingerprint: parsed.device_fingerprint }),
     });

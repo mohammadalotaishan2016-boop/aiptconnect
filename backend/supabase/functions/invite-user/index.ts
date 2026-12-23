@@ -190,7 +190,7 @@ Deno.serve(async (request) => {
     const tokenHash = await sha256(rawToken);
     const { data: inv, error } = await db
       .from("user_invitations")
-      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at, client:clients(company_name)")
+      .select("id, email, role, client_id, max_devices, expires_at, consumed_at, revoked_at, full_name, client:clients(company_name)")
       .eq("token_hash", tokenHash)
       .maybeSingle();
     if (error) return json({ error: "Unable to verify invitation." }, 500);
@@ -207,6 +207,7 @@ Deno.serve(async (request) => {
       role: inv.role,
       client_name: clientRow?.company_name ?? null,
       max_devices: inv.max_devices,
+      full_name: inv.full_name ?? null,
     });
   }
 
@@ -321,6 +322,8 @@ Deno.serve(async (request) => {
     // Client login username (from the approved registration). Invalid or missing: none (email login only).
     const requestedUsername = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
     let username: string | null = role === "client" && USERNAME_RE.test(requestedUsername) ? requestedUsername : null;
+    // Suggested full name for /invite (clients: the registration contact person). Plain text, at most 255 characters.
+    const fullName = typeof body.full_name === "string" ? body.full_name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 255) || null : null;
 
     if (!EMAIL_RE.test(email)) return json({ error: "A valid email address is required." }, 400);
     if (!["administrator", "client"].includes(role)) return json({ error: "Role must be 'administrator' or 'client'." }, 400);
@@ -373,6 +376,7 @@ Deno.serve(async (request) => {
         max_devices: maxDevices,
         invitation_message: invitationMessage,
         username,
+        full_name: fullName,
         token_hash: tokenHash,
         expires_at: expiresAt,
         invited_by: caller.userId,
@@ -423,7 +427,7 @@ Deno.serve(async (request) => {
 
     const { data: inv, error: fetchError } = await db
       .from("user_invitations")
-      .select("id, email, role, client_id, max_devices, invitation_message, username, consumed_at, revoked_at, client:clients(company_name)")
+      .select("id, email, role, client_id, max_devices, invitation_message, username, full_name, consumed_at, revoked_at, client:clients(company_name)")
       .eq("id", invitationId)
       .maybeSingle();
     if (fetchError || !inv) return json({ error: "Invitation not found." }, 404);
@@ -449,6 +453,7 @@ Deno.serve(async (request) => {
         max_devices: inv.max_devices,
         invitation_message: inv.invitation_message,
         username: inv.username ?? null,
+        full_name: inv.full_name ?? null,
         token_hash: tokenHash,
         expires_at: expiresAt,
         invited_by: caller.userId,
