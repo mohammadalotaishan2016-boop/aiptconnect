@@ -71,7 +71,7 @@ async function laravelSignedRequest(
   config: LaravelConfig,
   method: 'GET' | 'POST' | 'PUT',
   url: URL,
-  options: { body?: unknown; clientToken?: string; endUserIp?: string | null } = {},
+  options: { body?: unknown; clientToken?: string; endUserIp?: string | null; timeoutMs?: number } = {},
 ): Promise<{ status: number; ok: boolean; body: unknown }> {
   const payload = options.body === undefined ? '' : JSON.stringify(options.body);
   const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -100,7 +100,7 @@ async function laravelSignedRequest(
     headers,
     body: payload || undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
   }).catch(() => null);
 
   if (!upstream) {
@@ -340,12 +340,14 @@ export type LaravelClientFormResult =
  * Signed POST to a public Laravel client endpoint (no client token). Laravel's own validation decides (422 with
  * field errors). Never logs the body (it holds passwords and reset codes).
  */
-async function laravelClientForm(suffix: string, payload: Record<string, unknown>, endUserIp?: string | null): Promise<LaravelClientFormResult> {
+async function laravelClientForm(
+  suffix: string, payload: Record<string, unknown>, endUserIp?: string | null, timeoutMs?: number,
+): Promise<LaravelClientFormResult> {
   try {
     const config = laravelConfig();
     const url = clientEndpoint(config, suffix);
     if (!url) return { kind: 'unavailable' };
-    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload, endUserIp });
+    const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload, endUserIp, timeoutMs });
     const message = laravelMessage(body, '');
     if (status === 200 || status === 201) return { kind: 'ok', message };
     if (status === 422) {
@@ -378,7 +380,9 @@ export function laravelClientRegister(input: {
   company_name: string; phone: string; country: string; city: string; address: string; language: 'en' | 'ar';
   applicant_name: string; applicant_address: string; representative_name: string; representative_title: string;
 }) {
-  return laravelClientForm('/client/register', input);
+  // Laravel emails the administrators before it answers (about 10 s over SES SMTP), so registration waits longer
+  // than other calls; 25 s stays inside the hosting request limit (AWS Amplify, about 30 s).
+  return laravelClientForm('/client/register', input, undefined, 25_000);
 }
 
 /** POST /client/password/forgot: Laravel emails a reset link + code; same answer whether or not the account exists. */

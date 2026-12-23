@@ -204,6 +204,8 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (iso2: st
 export default function RegisterPage() {
   const router = useRouter();
   const [kind, setKind] = useState<Kind>('new_company');
+  // Shown when saving a new registration takes longer than 15 s (Laravel is still emailing the administrators).
+  const [slowSave, setSlowSave] = useState(false);
 
   // Form fields
   const [name, setName] = useState('');
@@ -448,6 +450,7 @@ export default function RegisterPage() {
     // New clients register in Laravel (the client portal's source of truth); staff approve them there.
     if (kind === 'new_company') {
       const countryObj = COUNTRIES.find((c) => c.iso2 === countryIso2);
+      const slowTimer = window.setTimeout(() => setSlowSave(true), 15_000);
       try {
         setBusy(true);
         const response = await fetch('/api/auth/client-register', {
@@ -485,6 +488,8 @@ export default function RegisterPage() {
       } catch {
         setFormError(REGISTER_NETWORK_ERROR);
       } finally {
+        window.clearTimeout(slowTimer);
+        setSlowSave(false);
         setBusy(false);
       }
       return;
@@ -653,6 +658,16 @@ export default function RegisterPage() {
           <p className="auth-link">Already have an account? <Link href="/login">Login</Link></p>
         </form>
       </AuthCard>
+
+      {slowSave && (
+        <div className="company-verify-backdrop">
+          <div className="company-verify-modal" role="alertdialog" aria-modal="true" aria-labelledby="slow-save-title" aria-describedby="slow-save-text">
+            <span>PLEASE WAIT</span>
+            <h2 id="slow-save-title">Still saving your registration</h2>
+            <p id="slow-save-text" aria-live="polite">This is taking a little longer than usual. Please keep this page open; it usually finishes within a few more seconds.</p>
+          </div>
+        </div>
+      )}
 
       {verifyOpen && (
         <div className="company-verify-backdrop">
