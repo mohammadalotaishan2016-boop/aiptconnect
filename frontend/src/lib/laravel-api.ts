@@ -588,13 +588,15 @@ const DECISION_FAILED = {
 export async function laravelDecideRegistration(
   id: number,
   action: 'approve' | 'reject',
-  input: { reviewer: LaravelReviewer; reason?: string },
+  input: { reviewer: LaravelReviewer; reason?: string; notifyApplicant?: boolean },
 ): Promise<LaravelDecisionResult> {
   try {
     const config = laravelConfig();
     const url = registrationsEndpoint(config, `/client/registrations/${id}/${action}`);
     const payload: Record<string, unknown> = { reviewer: input.reviewer };
     if (action === 'reject') payload.reason = input.reason ?? '';
+    // "Approve & send access": AIPTConnect sends the one access email, so Laravel skips its "approved" email.
+    if (action === 'approve' && input.notifyApplicant === false) payload.notify_applicant = false;
     const { status, body } = await laravelSignedRequest(config, 'POST', url, { body: payload });
     const message = laravelMessage(body, '');
 

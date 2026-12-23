@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../src/components/AuthCard';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
@@ -15,6 +16,7 @@ type InvitationInfo = {
 type PageState = 'loading' | 'valid' | 'done' | 'error';
 
 export default function InvitePage() {
+  const router = useRouter();
   const [state, setState] = useState<PageState>('loading');
   const [invitation, setInvitation] = useState<InvitationInfo | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -91,6 +93,11 @@ export default function InvitePage() {
         setFieldError(body.error ?? 'Unable to create your account. Try again or contact the administrator.');
         return;
       }
+      // Clients go straight to the client login with their email filled in; then to the client dashboard.
+      if (invitation.role === 'client') {
+        router.replace(`/login?activated=1&email=${encodeURIComponent(invitation.email)}`);
+        return;
+      }
       setState('done');
     } catch {
       setFieldError('Unable to reach the service. Check your connection.');
@@ -141,13 +148,17 @@ export default function InvitePage() {
           {state === 'valid' && invitation && (
             <>
               <header>
-                <h1>Accept invitation</h1>
-                <p>Set your password to activate your account.</p>
+                <h1>{invitation.role === 'client' ? 'Activate your client portal account' : 'Accept invitation'}</h1>
+                <p>
+                  {invitation.role === 'client'
+                    ? 'Set your password. Then log in with your email address and this password.'
+                    : 'Set your password to activate your account.'}
+                </p>
               </header>
 
               <form onSubmit={(e) => void submit(e)} noValidate>
                 <div className="form-group">
-                  <label htmlFor="inv-email">Email</label>
+                  <label htmlFor="inv-email">{invitation.role === 'client' ? 'Login email (your username)' : 'Email'}</label>
                   <input
                     id="inv-email"
                     type="email"
@@ -250,7 +261,7 @@ export default function InvitePage() {
                   className="primary-button"
                   disabled={busy || !fullName.trim() || !password || !confirm}
                 >
-                  {busy ? 'Creating account...' : 'Activate account'}
+                  {busy ? 'Activating...' : invitation.role === 'client' ? 'Set password & continue to login' : 'Activate account'}
                 </button>
               </form>
             </>

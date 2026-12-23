@@ -7,17 +7,22 @@ import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../lib/supabase
 type CompanyOption = { id: string; company_name: string };
 /** L5a: an approved Laravel registration to invite (email fixed, role client, result reported to Laravel). */
 export type InviteRegistration = { id: number; email: string; reference: string; companyName: string; contactPerson?: string };
-type Props = { onClose: () => void; onSent: (message: string) => void; registration?: InviteRegistration };
+/**
+ * `approve`: "Approve & send access" for a PENDING registration — one click approves it in Laravel (no Laravel email)
+ * and sends the one access email (login email + set-password link). Without it: invite an approved registration
+ * (Invitations -> Invite / Retry) or, with no registration, Users -> Invite User.
+ */
+type Props = { onClose: () => void; onSent: (message: string) => void; registration?: InviteRegistration; approve?: boolean };
 
 const MESSAGE_LIMIT = 1000;
 
-/** Default invitation message (editable). Uses the invitee's name and company when known. */
+/** Default message (editable), shown in the access email. Uses the client's name and company when known. */
 function defaultMessage(contactPerson: string, company: string): string {
   return `Hello ${contactPerson.trim() || 'there'},
 
-You have been invited to join the AIAPAIT Client Portal${company.trim() ? ` for ${company.trim()}` : ''}.
+Your AIAPAIT Client Portal account${company.trim() ? ` for ${company.trim()}` : ''} has been approved.
 
-Please open the link in this email to verify your invitation and set your password. Your account will be linked to your company once you finish.
+Use the button in this email to set your password, then log in with your email address.
 
 Best regards,
 AIAPAIT Administration Team`;
@@ -25,7 +30,7 @@ AIAPAIT Administration Team`;
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
-export default function InviteUserModal({ onClose, onSent, registration }: Props) {
+export default function InviteUserModal({ onClose, onSent, registration, approve = false }: Props) {
   const [email, setEmail] = useState(registration?.email ?? '');
   const [role, setRole] = useState<'administrator' | 'client'>('client');
   const [companyId, setCompanyId] = useState('');
@@ -47,7 +52,11 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(`/api/admin/laravel-registrations/${registration.id}/invite`, { cache: 'no-store' });
+        // A pending registration is not in Laravel's approved list yet: check its company by name instead.
+        const url = approve
+          ? `/api/admin/laravel-registrations/company-preview?name=${encodeURIComponent(registration.companyName)}`
+          : `/api/admin/laravel-registrations/${registration.id}/invite`;
+        const res = await fetch(url, { cache: 'no-store' });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw Error(body.error || 'Unable to check the company.');
         if (!cancelled) setCompanyPreview({ company_exists: Boolean(body.company_exists), company_users: Number(body.company_users) || 0 });
@@ -56,7 +65,7 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
       }
     })();
     return () => { cancelled = true; };
-  }, [registration]);
+  }, [registration, approve]);
 
   // Invite User (no registration): the administrator picks the company the account is linked to. From a registration
   // the company is the registration's own; the server matches it by name or creates it once.
@@ -111,9 +120,12 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
       const payload: Record<string, unknown> = registration
         ? { max_devices: maxDevices }
         : { email: email.trim(), role, max_devices: maxDevices };
+      if (approve) payload.send_access = true;
       if (needsCompany) payload.client_id = companyId;
       if (invitationMessage.trim()) payload.invitation_message = invitationMessage.trim();
-      const url = registration ? `/api/admin/laravel-registrations/${registration.id}/invite` : '/api/invitation/create';
+      const url = !registration
+        ? '/api/invitation/create'
+        : `/api/admin/laravel-registrations/${registration.id}/${approve ? 'approve' : 'invite'}`;
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -121,12 +133,22 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.error ?? 'Unable to send invitation.');
+        // Approve mode: the registration was NOT approved (still pending); nothing was sent.
+        setError(body.error ?? (approve ? 'The registration could not be approved. Nothing was changed.' : 'Unable to send invitation.'));
         return;
       }
-      const message = registration && typeof body.message === 'string' ? body.message : body.email_delivered === false
-        ? `Invitation created for ${email.trim()} but the email could not be delivered. Check SES configuration.`
-        : `Invitation sent to ${email.trim()}.`;
+      let message: string;
+      if (approve) {
+        // Approved. The access email result is separate: a failure keeps the approval (Retry in Invitations).
+        const access = (body.access ?? {}) as { sent?: boolean; message?: string; error?: string };
+        message = access.sent && access.message
+          ? `${registration?.reference} approved. ${access.message}`
+          : `${registration?.reference} approved, but the access email was not sent: ${access.error ?? 'unknown error'} Use Retry in Invitations -> Approved Laravel registrations.`;
+      } else {
+        message = registration && typeof body.message === 'string' ? body.message : body.email_delivered === false
+          ? `Invitation created for ${email.trim()} but the email could not be delivered. Check SES configuration.`
+          : `Invitation sent to ${email.trim()}.`;
+      }
       onSent(message);
       onClose();
     } catch {
@@ -149,12 +171,16 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
         <form onSubmit={(e) => void submit(e)}>
           <header className="client-modal-heading">
             <div>
-              <span className="modal-kicker">INVITATION</span>
-              <h2 id="invite-user-title">{registration || role === 'client' ? 'Invite client' : 'Invite administrator'}</h2>
+              <span className="modal-kicker">{approve ? 'APPROVE REGISTRATION' : 'INVITATION'}</span>
+              <h2 id="invite-user-title">
+                {approve ? 'Approve & send access' : registration || role === 'client' ? 'Invite client' : 'Invite administrator'}
+              </h2>
               <p>
-                {registration
-                  ? 'This registration is approved. Send the AIAPAIT Client Portal invitation; the client sets their own password from the email.'
-                  : 'Create a pre-approved account. The invited user sets their password from the invitation email.'}
+                {approve
+                  ? 'Approving creates the client portal account and emails the client once: their login email and a link to set their password.'
+                  : registration
+                    ? 'This registration is approved. Send the AIAPAIT Client Portal access email; the client sets their own password from it.'
+                    : 'Create a pre-approved account. The invited user sets their password from the invitation email.'}
               </p>
             </div>
             <button type="button" className="modal-close" onClick={onClose} disabled={sending} aria-label="Close">×</button>
@@ -285,7 +311,9 @@ export default function InviteUserModal({ onClose, onSent, registration }: Props
               <span className="aipt-action-label">Cancel</span>
             </button>
             <button className="modal-primary" disabled={sending || !email.trim() || (needsCompany && !companyId)}>
-              {sending ? 'Sending invitation...' : 'Send Invitation'}
+              {approve
+                ? (sending ? 'Approving and sending...' : 'Approve & send access')
+                : (sending ? 'Sending invitation...' : 'Send Invitation')}
             </button>
           </footer>
         </form>

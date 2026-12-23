@@ -32,7 +32,7 @@ type Registration = {
   submitted_at: string | null;
 };
 type ListState = { rows: Registration[]; total: number; page: number; lastPage: number };
-type Dialog = { kind: 'view' | 'approve' | 'reject'; registration: Registration } | null;
+type Dialog = { kind: 'view' | 'reject'; registration: Registration } | null;
 type Filters = { q: string; country: string };
 const NO_FILTERS: Filters = { q: '', country: '' };
 
@@ -88,7 +88,7 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState('');
-  const [inviting, setInviting] = useState<InviteRegistration | null>(null);
+  const [approving, setApproving] = useState<InviteRegistration | null>(null);
 
   const load = useCallback(async (targetPage: number, applied: Filters = NO_FILTERS) => {
     setLoading(true);
@@ -142,9 +142,18 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
   };
 
   const open = (kind: 'view' | 'approve' | 'reject', registration: Registration) => {
-    setDialog({ kind, registration });
     setReason('');
     setDialogError('');
+    if (kind === 'approve') {
+      // "Approve & send access": one window approves (Laravel, no Laravel email) and sends the one access email.
+      setDialog(null);
+      setApproving({
+        id: registration.id, email: registration.email, reference: registration.reference,
+        companyName: registration.company_name, contactPerson: registration.contact_person,
+      });
+      return;
+    }
+    setDialog({ kind, registration });
   };
   const close = () => { if (!busy) setDialog(null); };
 
@@ -173,9 +182,6 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
       setDialog(null);
       onNotice(typeof body.message === 'string' && body.message ? body.message : `Registration ${registration.reference} updated.`);
       void refreshAll();
-      if (kind === 'approve' && (body.outcome === 'approved' || body.outcome === 'already_approved')) {
-        setInviting({ id: registration.id, email: registration.email, reference: registration.reference, companyName: registration.company_name, contactPerson: registration.contact_person });
-      }
     } catch {
       setDialogError('Unable to reach the service. Check your connection. Nothing was changed.');
     } finally {
@@ -306,18 +312,11 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
             onMouseDown={(event) => event.stopPropagation()}
           >
             <button type="button" className="company-verify-close" onClick={close} disabled={busy} aria-label="Close">×</button>
-            <span>{dialog.kind === 'view' ? 'REGISTRATION DETAILS' : dialog.kind === 'approve' ? 'APPROVE REGISTRATION' : 'REJECT REGISTRATION'}</span>
+            <span>{dialog.kind === 'view' ? 'REGISTRATION DETAILS' : 'REJECT REGISTRATION'}</span>
             <h2 id="pending-registration-title">{dialog.registration.company_name || dialog.registration.reference}</h2>
             {dialog.kind === 'view' && details(dialog.registration).map(([label, value]) => (
               <p key={label}><b>{label}:</b> {value}</p>
             ))}
-            {dialog.kind === 'approve' && (
-              <>
-                <p><b>Registration No.:</b> {dialog.registration.reference}</p>
-                <p><b>Contact:</b> {dialog.registration.contact_person} ({dialog.registration.email})</p>
-                <p>Approving creates the official client portal account in Laravel. Next you can send the AIPTConnect invitation.</p>
-              </>
-            )}
             {dialog.kind === 'reject' && (
               <>
                 <p><b>Registration No.:</b> {dialog.registration.reference} ({dialog.registration.email})</p>
@@ -346,11 +345,6 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
                   <button type="button" onClick={() => open('reject', dialog.registration)}>Reject Registration</button>
                 </>
               )}
-              {dialog.kind === 'approve' && (
-                <button type="button" onClick={() => void decide()} disabled={busy} data-action="approve" title="Approve">
-                  <ActionIcon name="approve" /><span className="aipt-action-label">{busy ? 'Approving…' : 'Confirm Approval'}</span>
-                </button>
-              )}
               {dialog.kind === 'reject' && (
                 <button type="button" onClick={() => void decide()} disabled={busy || reason.trim().length < 5}>
                   {busy ? 'Rejecting…' : 'Confirm Rejection'}
@@ -364,11 +358,12 @@ export default function PendingRegistrationsPanel({ visible, onNotice, onTotal }
         </div>
       )}
 
-      {inviting && (
+      {approving && (
         <InviteUserModal
-          registration={inviting}
-          onClose={() => setInviting(null)}
-          onSent={(message) => onNotice(message)}
+          approve
+          registration={approving}
+          onClose={() => setApproving(null)}
+          onSent={(message) => { onNotice(message); void refreshAll(); }}
         />
       )}
     </>

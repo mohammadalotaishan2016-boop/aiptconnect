@@ -92,9 +92,21 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
   const [unblockState, setUnblockState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('config_error') === 'supabase') {
+    const params = new URLSearchParams(window.location.search);
+    // From the invitation page (/invite) after a client set their password: email filled in, password next.
+    if (portal === 'client' && params.get('activated') === '1') {
+      const activatedEmail = (params.get('email') ?? '').trim();
+      const checked = normalizeLogin(activatedEmail);
+      if (checked.isEmail && checked.valid) {
+        setEmail(activatedEmail);
+        passwordInput.current?.focus();
+      }
+      setNotice('Your account is active. Log in with your email address and your new password.');
+    }
+    if (params.get('config_error') === 'supabase') {
       setServerError('Supabase configuration is missing. Please contact support or try again after deployment configuration is restored.');
     }
     if (new URLSearchParams(window.location.search).get('session_expired') === '1') {
@@ -106,7 +118,7 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
       setServerError(message);
       safeSessionStorage.remove('aipt-auth-message');
     }
-  }, []);
+  }, [portal]);
 
   const emailError = submitted ? loginFieldError(email, portal) : null;
   const passwordError = submitted ? passwordFieldError(password) : null;
@@ -360,6 +372,9 @@ export function LoginForm({ portal }: { portal: LoginPortal }) {
             <p className="trouble">
               {serverError || 'Please check your details and try again.'}
             </p>
+          )}
+          {notice && !serverError && !emailError && !passwordError && (
+            <p className="trouble login-success" role="status">{notice}</p>
           )}
 
           {portal === 'client' ? (

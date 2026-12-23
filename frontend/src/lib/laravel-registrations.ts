@@ -99,6 +99,50 @@ export async function listOpenRegistrations(page: number) {
 
 export type InviteInput = { maxDevices: number; invitationMessage: string | null };
 
+/** Invite options from a request body (invite route and "Approve & send access"). */
+export function parseInviteInput(input: Record<string, unknown>): InviteInput | { error: string } {
+  const maxDevices = input.max_devices === undefined ? 1 : Number(input.max_devices);
+  const message = typeof input.invitation_message === 'string' ? input.invitation_message.trim() : '';
+  if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 10) return { error: 'Max devices must be between 1 and 10.' };
+  if (message.length > 1000) return { error: 'The invitation message is too long.' };
+  return { maxDevices, invitationMessage: message || null };
+}
+
+const LARAVEL_NOT_UPDATED = ' The Laravel status will update the next time this list loads.';
+
+/** HTTP status + safe JSON body for an invite outcome (same wording everywhere). */
+export function describeInviteOutcome(outcome: InviteOutcome): { status: number; body: Record<string, unknown> } {
+  switch (outcome.kind) {
+    case 'sent': {
+      const base = (outcome.companyCreated ? 'Company added to Tenants. ' : '') + (outcome.emailDelivered
+        ? `Access email sent to ${outcome.email} (${outcome.reference}).`
+        : `Access was created for ${outcome.email} but the email could not be confirmed as delivered. Use Retry in Invitations if it does not arrive.`);
+      return {
+        status: 200,
+        body: {
+          ok: true, email_delivered: outcome.emailDelivered, laravel_updated: outcome.laravelUpdated,
+          message: base + (outcome.laravelUpdated ? '' : LARAVEL_NOT_UPDATED),
+        },
+      };
+    }
+    case 'account_exists':
+      return {
+        status: 409,
+        body: {
+          code: 'account_exists',
+          error: `An AIPTConnect account already exists for ${outcome.email}. No new invitation was sent.`,
+          laravel_updated: outcome.laravelUpdated,
+        },
+      };
+    case 'already_accepted':
+      return { status: 409, body: { error: 'This client has already accepted the invitation.' } };
+    case 'not_found':
+      return { status: 404, body: { error: 'This registration is not approved in Laravel or no longer exists.' } };
+    default:
+      return { status: outcome.status, body: { error: outcome.error, laravel_updated: outcome.laravelUpdated } };
+  }
+}
+
 /** ilike pattern for an exact, case-insensitive name match (% _ \ escaped). */
 const exactName = (name: string) => name.replace(/[\\%_]/g, (character) => `\\${character}`);
 
@@ -260,8 +304,17 @@ export async function registrationInvitePreview(registrationId: number) {
   });
   const registration = rows.find(row => row.id === registrationId);
   if (!registration) return null;
+  return companyPreview(registration.company_name);
+}
+
+/**
+ * Read-only: does a company with exactly this name exist in AIPTConnect, and how many accounts use it. Used by the
+ * invite window ("Existing tenant: N users"); the company used when sending is always decided on the server from
+ * the registration Laravel holds (resolveRegistrationCompany).
+ */
+export async function companyPreview(name: string) {
   const db = createAdminClient();
-  const companyName = registration.company_name.trim();
+  const companyName = name.trim().slice(0, 255);
   const companyId = companyName.length >= 2 ? await findCompanyIdByName(db, companyName) : null;
   let users = 0;
   if (companyId) {

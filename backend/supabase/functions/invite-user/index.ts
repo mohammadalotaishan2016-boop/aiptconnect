@@ -90,6 +90,36 @@ async function sendInvitationEmail(opts: {
     ? `<p><strong>Invitation Message:</strong></p><p>${escapeHtml(opts.invitationMessage)}</p>`
     : "";
 
+  // Client portal access email: one email with the approval, the login email (username), the company, the
+  // administrator's message, a "Set your password" button (one-time link) and the login page.
+  const loginUrl = `${appUrl}/login`;
+  const clientMessage = opts.invitationMessage
+    ? `<p style="margin:16px 0;padding:12px 16px;border-left:4px solid #17a2b8;background:#f4fbfc;">${escapeHtml(opts.invitationMessage).replace(/\n/g, "<br/>")}</p>`
+    : "";
+  const clientEmail = {
+    subject: "AIAPAIT Client Portal – Your account is approved",
+    html: `
+<h2>AIAPAIT Client Portal &ndash; Your account is approved</h2>
+${clientMessage}
+<table cellpadding="6" style="border-collapse:collapse;margin:12px 0;">
+  <tr><td><strong>Login email (username):</strong></td><td>${escapeHtml(opts.email)}</td></tr>
+  ${opts.clientName ? `<tr><td><strong>Company:</strong></td><td>${escapeHtml(opts.clientName)}</td></tr>` : ""}
+  <tr><td><strong>Login page:</strong></td><td><a href="${loginUrl}">${escapeHtml(loginUrl)}</a></td></tr>
+</table>
+<h3>Step 1 &ndash; Set your password</h3>
+<p><a href="${inviteUrl}" style="display:inline-block;padding:12px 24px;background:#17a2b8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold;">SET YOUR PASSWORD</a></p>
+<p>If the button does not work, open this link:<br/><a href="${inviteUrl}">${escapeHtml(inviteUrl)}</a></p>
+<h3>Step 2 &ndash; Log in</h3>
+<p>Log in at <a href="${loginUrl}">${escapeHtml(loginUrl)}</a> with your email address and the password you set.</p>
+<p><strong>Important:</strong></p>
+<ul>
+  <li>The password link works once and expires on ${expirationDate}. Ask the AIAPAIT Administration Team to resend it if it expires.</li>
+  <li>For your security we never send passwords by email.</li>
+  <li>If you did not register for the AIAPAIT Client Portal, please ignore this email or contact us.</li>
+</ul>
+<p>Best regards,<br/>AIAPAIT Administration Team</p>`.trim(),
+  };
+
   const ses = new SESv2Client({ region, credentials: { accessKeyId, secretAccessKey } });
   await sesBreaker.call(() => ses.send(
     new SendEmailCommand({
@@ -97,10 +127,10 @@ async function sendInvitationEmail(opts: {
       Destination: { ToAddresses: [opts.email] },
       Content: {
         Simple: {
-          Subject: { Data: "AIP&T – Verify Your Company Invitation", Charset: "UTF-8" },
+          Subject: { Data: opts.role === "client" ? clientEmail.subject : "AIP&T – Verify Your Company Invitation", Charset: "UTF-8" },
           Body: {
             Html: {
-              Data: `
+              Data: opts.role === "client" ? clientEmail.html : `
 <h2>AIP&amp;T &ndash; Company Invitation</h2>
 <p>Hello,</p>
 <p>You have been invited to join the AIP&amp;T Management System.</p>
