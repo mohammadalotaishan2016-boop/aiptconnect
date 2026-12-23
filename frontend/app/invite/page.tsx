@@ -156,7 +156,7 @@ export default function InvitePage() {
                 <h1>{invitation.role === 'client' ? 'Activate your client portal account' : 'Accept invitation'}</h1>
                 <p>
                   {invitation.role === 'client'
-                    ? 'Set your password. Then log in with your email address and this password.'
+                    ? 'Set your password. Then log in with your email address (or username) and this password.'
                     : 'Set your password to activate your account.'}
                 </p>
               </header>
