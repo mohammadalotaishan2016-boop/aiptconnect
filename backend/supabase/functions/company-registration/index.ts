@@ -53,8 +53,8 @@ ${messageLine}
 <p><strong>Verify Your Company Invitation:</strong></p>
 <p><a href="${invitationUrl}" style="display:inline-block;padding:12px 24px;background:#17a2b8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold;">VERIFY COMPANY INVITATION &amp; REGISTER</a></p>
 <p><strong>Registration URL:</strong><br/><a href="${registrationUrl}">${escapeHtml(registrationUrl)}</a></p>
-<p>Please complete your registration by verifying your invitation and setting your password.</p>
-<p>Your account will be activated and associated with your assigned company after successful registration.</p>
+<p>Please complete your registration by verifying your invitation. You do not create a password at this step.</p>
+<p>After an administrator approves your registration, you will receive a separate email with a link to create your password. Your account will then be active and associated with your assigned company.</p>
 <p><strong>Invitation Expiration:</strong> ${expirationDate}</p>
 <p>Best regards,<br/>Aiapait Administration Team</p>
     `.trim(),
@@ -195,7 +195,14 @@ Deno.serve(async (request) => {
         expires_at: expiresAt, invited_by: user.id, max_devices: maxDevices, invitation_message: invitationMessage,
       }).select("id,expires_at").single();
       if (invError) throw invError;
-      try { await sendInvitation({ companyName: companyName || clientName, email, invitationCode, maxDevices, expiresAt, invitationMessage }); } catch (cause) { await db.from("client_invitations").delete().eq("id", invitation.id); throw cause; }
+      try { await sendInvitation({ companyName: companyName || clientName, email, invitationCode, maxDevices, expiresAt, invitationMessage }); } catch (cause) {
+        // L5a: the email was not sent -> undo this request completely (invitation AND the company it just created),
+        // so a retry with the same name is not refused with "A client with this name already exists".
+        await db.from("client_invitations").delete().eq("id", invitation.id);
+        const removed = await db.from("clients").delete().eq("id", newClient.id).eq("created_by", user.id);
+        if (removed.error) console.error(JSON.stringify({ level: "error", message: "company_invitation_rollback_failed", error: removed.error.message }));
+        throw cause;
+      }
       const auditResult = await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "client_invitation", entity_id: invitation.id, action: "create", before_data: null, after_data: { client_id: newClient.id, client_name: clientName, email, membership_role: "company_admin", expires_at: invitation.expires_at, delivered: true } });
       if (auditResult.error) throw auditResult.error;
       return json({ invitation_id: invitation.id, client_id: newClient.id, expires_at: invitation.expires_at, delivered: true }, 201);
