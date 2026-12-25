@@ -201,7 +201,12 @@ Deno.serve(async (request) => {
         await db.from("client_invitations").delete().eq("id", invitation.id);
         const removed = await db.from("clients").delete().eq("id", newClient.id).eq("created_by", user.id);
         if (removed.error) console.error(JSON.stringify({ level: "error", message: "company_invitation_rollback_failed", error: removed.error.message }));
-        throw cause;
+        // The technical SMTP/SES text goes to the log only; the administrator gets a plain message.
+        console.error(JSON.stringify({ level: "error", message: "company_invitation_email_failed", error: cause instanceof Error ? cause.message : "unknown" }));
+        return json({
+          code: "email_not_sent",
+          error: "The invitation email could not be sent, so nothing was saved. Check the email address and try again. If it keeps failing, contact support.",
+        }, 502);
       }
       const auditResult = await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "client_invitation", entity_id: invitation.id, action: "create", before_data: null, after_data: { client_id: newClient.id, client_name: clientName, email, membership_role: "company_admin", expires_at: invitation.expires_at, delivered: true } });
       if (auditResult.error) throw auditResult.error;
