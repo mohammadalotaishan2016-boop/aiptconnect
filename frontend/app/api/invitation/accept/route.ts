@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { moderateLimiter, getClientIp, rateLimitResponse } from '../../../../src/lib/rate-limit';
 import { createAdminClient } from '../../../../src/lib/supabase/server';
 import { extractIdempotencyKey, checkIdempotencyKey, saveIdempotencyResult, idempotentResponse } from '../../../../src/lib/idempotency';
+import { readJsonBody } from '../../../../src/lib/read-json-body';
 
 const ROUTE = '/api/invitation/accept';
 
@@ -17,7 +18,10 @@ export async function POST(req: NextRequest) {
     if (cached) return idempotentResponse(cached);
   }
 
-  const body = await req.text().catch(() => '{}');
+  // Invalid or non-object JSON -> {} so invite-user answers with its own validation message (never a 500).
+  const body = await readJsonBody(req, 8_192);
+  if (body.tooLarge) return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
+  const input = body.value && typeof body.value === 'object' && !Array.isArray(body.value) ? body.value as Record<string, unknown> : {};
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '');
   const anonKey =
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -30,7 +34,7 @@ export async function POST(req: NextRequest) {
       'Content-Type': 'application/json',
       apikey: anonKey,
     },
-    body: JSON.stringify({ ...JSON.parse(body), action: 'accept' }),
+    body: JSON.stringify({ ...input, action: 'accept' }),
   }).catch(() => null);
 
   if (!upstream) return NextResponse.json({ error: 'Unable to reach the invitation service.' }, { status: 503 });

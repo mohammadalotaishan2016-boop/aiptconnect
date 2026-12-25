@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, createAdminClient } from '../../../../src/lib/supabase/server';
 import { callInviteUserFunction } from '../../../../src/lib/invite-user';
 import { extractIdempotencyKey, checkIdempotencyKey, saveIdempotencyResult, idempotentResponse } from '../../../../src/lib/idempotency';
+import { readJsonBody } from '../../../../src/lib/read-json-body';
 
 const ROUTE = '/api/invitation/create';
 
@@ -26,8 +27,11 @@ export async function POST(req: NextRequest) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return NextResponse.json({ error: 'Authentication is required.' }, { status: 401 });
 
-  const body = await req.text().catch(() => '{}');
-  const upstream = await callInviteUserFunction(session.access_token, { ...JSON.parse(body), action: 'create' });
+  // Invalid or non-object JSON -> {} so invite-user answers with its own validation message (never a 500).
+  const body = await readJsonBody(req, 8_192);
+  if (body.tooLarge) return NextResponse.json({ error: 'Request body is too large.' }, { status: 413 });
+  const input = body.value && typeof body.value === 'object' && !Array.isArray(body.value) ? body.value as Record<string, unknown> : {};
+  const upstream = await callInviteUserFunction(session.access_token, { ...input, action: 'create' });
   if (upstream.text === null) return NextResponse.json({ error: upstream.error }, { status: upstream.status });
   const text = upstream.text;
 
