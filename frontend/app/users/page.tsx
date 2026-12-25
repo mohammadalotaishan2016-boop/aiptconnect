@@ -179,10 +179,24 @@ export default function UsersPage() {
     setBusy(user.id);
     try {
       const body = await updateAdminUser(user.id, payload);
-      const nextStep = payload.approval_status === 'approved' && user.role === 'client' && user.password_set === false
-        ? ' Next: Manage → Send set-password invitation.' : '';
-      setNotice((payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message) + nextStep);
+      const needsPasswordInvitation = payload.approval_status === 'approved' && user.role === 'client' && user.password_set === false;
+      setNotice(payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message);
       const refreshed = await load();
+      // L5a: an approved client without a password (Existing Client registration) gets the set-password invitation
+      // automatically, through the same path as Manage → Send set-password invitation.
+      if (needsPasswordInvitation) {
+        const approved = refreshed?.find((item) => item.id === user.id);
+        try {
+          if (!approved?.client_id) throw Error('missing company');
+          const invitation = await sendSetPasswordInvitation(approved);
+          setNotice(invitation.email_delivered === false
+            ? `${message} Set-password invitation created, but the email could not be delivered. Use Resend in Invitations.`
+            : `${message} Set-password invitation sent to ${user.email}.`);
+          void loadInvitations();
+        } catch {
+          setNotice(`${message} The set-password invitation could not be sent. Use Manage → Send set-password invitation.`);
+        }
+      }
       // L3a: after approving a client, ask the administrator to confirm its Laravel records (optional; can be done later).
       // The panel resolves the company from the user's approved membership on the server, never from profiles.client_id.
       if (payload.approval_status === 'approved' && user.role === 'client') {

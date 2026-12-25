@@ -1,10 +1,10 @@
 ﻿import { createClient } from "npm:@supabase/supabase-js@2";
 import { GetObjectCommand, S3Client } from "npm:@aws-sdk/client-s3@3";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3";
-import { SESv2Client, SendEmailCommand } from "npm:@aws-sdk/client-sesv2@3";
 import { createCircuitBreaker } from "../_shared/circuit-breaker.ts";
+import { sendEmail } from "../_shared/send-email.ts";
 
-const sesBreaker = createCircuitBreaker({ name: "ses-users", failureThreshold: 3, cooldownMs: 60_000, timeoutMs: 15_000 });
+const emailBreaker = createCircuitBreaker({ name: "ses-users", failureThreshold: 3, cooldownMs: 60_000, timeoutMs: 15_000 });
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -17,18 +17,14 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] ?? character));
 }
 
+/** L5a: shared sender (SMTP when SMTP_* secrets are set, otherwise the SES API), same as login and invite emails. */
 async function sendApprovalEmail(email: string, clientName: string, companyName: string) {
-  const accessKeyId = Deno.env.get("AWS_SES_ACCESS_KEY_ID") || Deno.env.get("AWS_ACCESS_KEY_ID");
-  const secretAccessKey = Deno.env.get("AWS_SES_SECRET_ACCESS_KEY") || Deno.env.get("AWS_SECRET_ACCESS_KEY");
-  const from = Deno.env.get("SES_FROM_EMAIL");
-  if (!accessKeyId || !secretAccessKey || !from) throw Error("Approval email is not configured.");
-  const region = Deno.env.get("AWS_SES_REGION") || Deno.env.get("AWS_REGION") || "eu-north-1";
   const loginUrl = `${(Deno.env.get("APP_URL") || "http://localhost:3000").replace(/\/$/, "")}/login`;
-  const ses = new SESv2Client({ region, credentials: { accessKeyId, secretAccessKey } });
-  await sesBreaker.call(() => ses.send(new SendEmailCommand({ FromEmailAddress: from, Destination: { ToAddresses: [email] }, Content: { Simple: {
-    Subject: { Data: "Your Client Account Has Been Approved", Charset: "UTF-8" },
-    Body: { Html: { Data: `<p>Dear ${escapeHtml(clientName)},</p><p>Congratulations! Your account for <strong>${escapeHtml(companyName)}</strong> has been reviewed and approved.</p><p>Account Email: <strong>${escapeHtml(email)}</strong></p><p><a href='${loginUrl}'>Login to Your Account</a></p>`, Charset: "UTF-8" } },
-  } } })));
+  await emailBreaker.call(() => sendEmail({
+    to: email,
+    subject: "Your Client Account Has Been Approved",
+    html: `<p>Dear ${escapeHtml(clientName)},</p><p>Congratulations! Your account for <strong>${escapeHtml(companyName)}</strong> has been reviewed and approved.</p><p>Account Email: <strong>${escapeHtml(email)}</strong></p><p><a href='${loginUrl}'>Login to Your Account</a></p>`,
+  }));
 }
 
 async function authenticate(request: Request) {

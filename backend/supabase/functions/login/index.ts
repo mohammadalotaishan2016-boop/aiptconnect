@@ -44,6 +44,31 @@ function notifyClientLogin(opts: { email: string; fullName: string | null; ip: s
   });
 }
 
+/**
+ * L5a: "Successful login" email for a login finished through device approval (the new device never returns
+ * `ok` from this function). Called server-side by /api/auth/device-approve with the approving user's own token.
+ * Sends only for a request of that user approved in the last 2 minutes, so it cannot be replayed later.
+ */
+async function notifyDeviceApprovedLogin(request: Request, admin: ReturnType<typeof createClient>, requestId: unknown) {
+  if (typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+    return json({ error: "A valid request_id is required." }, 400);
+  }
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const { data: { user } } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+  if (!user?.email) return json({ error: "Authentication is required." }, 401);
+  const [{ data: loginRequest }, { data: profile }] = await Promise.all([
+    admin.from("login_requests").select("status,resolved_at,ip,user_agent").eq("id", requestId).eq("user_id", user.id).maybeSingle(),
+    admin.from("profiles").select("role,status,full_name").eq("id", user.id).maybeSingle(),
+  ]);
+  const resolvedAt = loginRequest?.resolved_at ? Date.parse(loginRequest.resolved_at) : NaN;
+  if (loginRequest?.status !== "approved" || !(Date.now() - resolvedAt < 120_000) || profile?.role !== "client" || profile.status !== "active") {
+    return json({ sent: false });
+  }
+  notifyClientLogin({ email: user.email.toLowerCase(), fullName: profile.full_name ?? null, ip: loginRequest.ip ? String(loginRequest.ip) : null, userAgent: loginRequest.user_agent ?? null });
+  structuredLog("info", "login_device_approved_notified", { userId: user.id });
+  return json({ sent: true });
+}
+
 function structuredLog(level: "info" | "warn" | "error", action: string, extra?: Record<string, unknown>) {
   const entry = { timestamp: new Date().toISOString(), level, action, ...extra };
   const output = JSON.stringify(entry);
@@ -68,6 +93,7 @@ Deno.serve(async (request) => {
   const loginStart = Date.now();
   try {
     const body = await request.json();
+    if (body?.action === "device_approved") return await notifyDeviceApprovedLogin(request, admin, body.request_id);
     const { email, password, device_fingerprint } = body;
     const normalizedEmail = String(email ?? "").trim().toLowerCase();
     const suppliedPassword = typeof password === "string" ? password : "";

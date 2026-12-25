@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, createAdminClient } from '../../../../src/lib/supabase/server';
+import { callEdgeFunction } from '../../../../src/lib/edge-function';
 import { extractIdempotencyKey, checkIdempotencyKey, saveIdempotencyResult, idempotentResponse } from '../../../../src/lib/idempotency';
 
 const ROUTE = '/api/auth/device-approve';
@@ -62,6 +63,14 @@ export async function POST(req: NextRequest) {
       payload: { reason: 'New device approved' },
     });
     await admin.removeChannel(channel);
+  } catch { /* non-fatal */ }
+
+  // L5a: "Successful login" email for the newly approved device (sent by the login function; never blocks approval).
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      await callEdgeFunction('login', session.access_token, { action: 'device_approved', request_id: requestId }, 5000);
+    }
   } catch { /* non-fatal */ }
 
   if (idempotencyKey) {
