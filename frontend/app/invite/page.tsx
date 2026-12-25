@@ -3,8 +3,15 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../src/components/AuthCard';
-import { AuthField, EyeIcon, LockIcon } from '../../src/components/AuthFieldParts';
+import { AuthField, EyeIcon, FieldError, LockIcon, type FieldMessage } from '../../src/components/AuthFieldParts';
+import {
+  isStrongPassword, PASSWORD_RULES, PASSWORD_RULES_MESSAGE, passwordContainsPersonalInfo, passwordRuleChecks,
+  PERSONAL_INFO_MESSAGE,
+} from '../../src/lib/auth/password-rules';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+
+/** Errors shown under the field they belong to (task REG). */
+type FieldErrors = Partial<Record<'fullName' | 'password' | 'confirm', FieldMessage>>;
 
 type InvitationInfo = {
   invitation_id: string;
@@ -31,6 +38,10 @@ export default function InvitePage() {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fieldError, setFieldError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  /** Removes one field's error while the client edits that field. */
+  const clearFieldError = (key: keyof FieldErrors) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get('token')?.trim() ?? '';
@@ -60,31 +71,28 @@ export default function InvitePage() {
     })();
   }, []);
 
+  // Shared rules (frontend/src/lib/auth/password-rules.ts): the same ones registration, reset and invite-user use.
   const strengthChecks = useMemo(
     () => [
-      password.length >= 8,
-      /[a-zA-Z]/.test(password) && /\d/.test(password) && /[^a-zA-Z\d]/.test(password),
+      ...passwordRuleChecks(password),
+      Boolean(password) && !passwordContainsPersonalInfo(password, fullName, invitation?.email ?? ''),
     ],
-    [password],
+    [password, fullName, invitation?.email],
   );
-  const passwordStrong = strengthChecks.every(Boolean);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setFieldError('');
     if (!invitation) return;
-    if (!fullName.trim() || fullName.trim().length < 2) {
-      setFieldError('Full name must be at least 2 characters.');
-      return;
-    }
-    if (!passwordStrong) {
-      setFieldError('Password does not meet the strength requirements.');
-      return;
-    }
-    if (password !== confirm) {
-      setFieldError('Passwords do not match.');
-      return;
-    }
+    // Check every field in one pass so all problems show together, each under its own field.
+    const errors: FieldErrors = {};
+    if (fullName.trim().length < 2) errors.fullName = ['Enter your full name.', 'At least 2 characters.'];
+    if (!isStrongPassword(password)) errors.password = ['Choose a stronger password.', PASSWORD_RULES_MESSAGE];
+    else if (passwordContainsPersonalInfo(password, fullName, invitation.email)) errors.password = ['Choose a different password.', PERSONAL_INFO_MESSAGE];
+    if (!confirm) errors.confirm = ['Re-enter your password.', 'Type the same password again.'];
+    else if (password !== confirm) errors.confirm = ['Passwords do not match.', 'Type the same password in both fields.'];
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
     setBusy(true);
     try {
       const token = new URLSearchParams(window.location.search).get('token')?.trim() ?? '';
@@ -95,7 +103,9 @@ export default function InvitePage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFieldError(body.error ?? 'Unable to create your account. Try again or contact the administrator.');
+        const message = typeof body.error === 'string' && body.error ? body.error : 'Unable to create your account. Try again or contact the administrator.';
+        if (body.field === 'password') setFieldErrors({ password: ['Choose a different password.', message] });
+        else setFieldError(message);
         return;
       }
       // Clients go straight to the client login with their email filled in; then to the client dashboard.
@@ -206,10 +216,13 @@ export default function InvitePage() {
                     minLength={2}
                     maxLength={200}
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => { setFullName(e.target.value); clearFieldError('fullName'); }}
                     placeholder="Your full name"
                     disabled={busy}
+                    aria-invalid={fieldErrors.fullName ? true : undefined}
+                    aria-describedby={fieldErrors.fullName ? 'inv-name-error' : undefined}
                   />
+                  {fieldErrors.fullName && <FieldError id="inv-name-error" message={fieldErrors.fullName} />}
                 </div>
 
                 {/* Same password box as the login page (.field + lock icon + eye button, app/auth-centered.css); not inside
@@ -223,10 +236,11 @@ export default function InvitePage() {
                     required
                     minLength={8}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => { setPassword(e.target.value); clearFieldError('password'); }}
                     placeholder="Choose a password"
                     disabled={busy}
                     autoComplete="new-password"
+                    error={fieldErrors.password}
                     trailing={(
                       <button
                         type="button"
@@ -240,23 +254,38 @@ export default function InvitePage() {
                   />
                   {password && (
                     <ul className="strength-list" aria-live="polite">
-                      <li className={strengthChecks[0] ? 'met' : ''}>At least 8 characters</li>
-                      <li className={strengthChecks[1] ? 'met' : ''}>Letters, numbers, and a symbol</li>
+                      {PASSWORD_RULES.map((rule, index) => (
+                        <li key={rule} className={strengthChecks[index] ? 'met' : ''}>{rule}</li>
+                      ))}
+                      <li className={strengthChecks[PASSWORD_RULES.length] ? 'met' : ''}>Does not contain your name or email</li>
                     </ul>
                   )}
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="inv-confirm">Confirm password <em>*</em></label>
-                  <input
+                {/* Same box, lock icon and Show/Hide button as Password (one toggle shows or hides both). */}
+                <div>
+                  <AuthField
                     id="inv-confirm"
+                    label="Confirm password"
+                    icon={<LockIcon />}
                     type={showPw ? 'text' : 'password'}
                     required
                     value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
+                    onChange={(e) => { setConfirm(e.target.value); clearFieldError('confirm'); }}
                     placeholder="Repeat your password"
                     disabled={busy}
                     autoComplete="new-password"
+                    error={fieldErrors.confirm}
+                    trailing={(
+                      <button
+                        type="button"
+                        className="eye"
+                        onClick={() => setShowPw((v) => !v)}
+                        aria-label={showPw ? 'Hide password' : 'Show password'}
+                      >
+                        <EyeIcon shown={showPw} />
+                      </button>
+                    )}
                   />
                 </div>
 

@@ -13,8 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
 import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../src/lib/auth/portal-username';
 import {
-  fetchAdminUsers, fetchInvitations, formatUserDate, resendInvitationRequest, revokeInvitationRequest, updateAdminUser,
-  type AdminInvitation, type AdminUser,
+  fetchAdminUsers, fetchInvitations, formatUserDate, resendInvitationRequest, revokeInvitationRequest, sendSetPasswordInvitation,
+  updateAdminUser, type AdminInvitation, type AdminUser,
 } from '../../src/lib/admin-users';
 
 type User = AdminUser;
@@ -179,7 +179,9 @@ export default function UsersPage() {
     setBusy(user.id);
     try {
       const body = await updateAdminUser(user.id, payload);
-      setNotice(payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message);
+      const nextStep = payload.approval_status === 'approved' && user.role === 'client' && user.password_set === false
+        ? ' Next: Manage → Send set-password invitation.' : '';
+      setNotice((payload.approval_status === 'approved' && body.email_delivered === false ? `${message} Approval email could not be delivered; check SES configuration.` : message) + nextStep);
       const refreshed = await load();
       // L3a: after approving a client, ask the administrator to confirm its Laravel records (optional; can be done later).
       // The panel resolves the company from the user's approved membership on the server, never from profiles.client_id.
@@ -189,6 +191,21 @@ export default function UsersPage() {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to update user.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** Task REG: approved client without a password -> one-time set-password link (also replaces an unused earlier one). */
+  const sendPasswordInvitation = async (user: User) => {
+    setBusy(user.id);
+    try {
+      const body = await sendSetPasswordInvitation(user);
+      setNotice(body.email_delivered === false
+        ? 'Set-password invitation created, but the email could not be delivered. Use Resend in Invitations.'
+        : `Set-password invitation sent to ${user.email}.`);
+      void loadInvitations();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to send the set-password invitation.');
     } finally {
       setBusy(null);
     }
@@ -541,6 +558,7 @@ export default function UsersPage() {
                         >
                           {user.approval_status === 'pending' ? 'Need approval' : user.approval_status[0].toUpperCase() + user.approval_status.slice(1)}
                         </span>
+                        {user.password_set === false && <small className="user-password-pending"> Password not set</small>}
                       </td>
                       <td>
                         <span
@@ -558,6 +576,7 @@ export default function UsersPage() {
                           <button type="button" onClick={() => setReviewUser(user)}>Review</button>
                           <button type="button" onClick={() => setDevicePanelUserId(user.id)}>View Devices</button>
                           {user.role === 'client' && user.approval_status === 'approved' && <button type="button" onClick={() => setLinkUser(user)}>Laravel links</button>}
+                          {user.role === 'client' && user.approval_status === 'approved' && user.password_set === false && user.client_id && <button type="button" onClick={() => void sendPasswordInvitation(user)}>Send set-password invitation</button>}
                           {user.id !== currentUserId && <button type="button" onClick={() => openEdit(user)}>Edit</button>}
                           {user.role !== 'administrator' && <button type="button" disabled={Boolean(busy) || !user.deletion_supported || user.deletion_policy !== 'non_admin_only' || !currentUserId || user.id === currentUserId} onClick={() => { setDeleteUser(user); setForceDelete(true); setConfirmEmail(''); setDeleteError(''); }}><ActionIcon name="delete" />Force Delete</button>}
                           {user.approval_status !== 'approved' && (

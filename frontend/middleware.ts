@@ -5,6 +5,7 @@ import { getPublicSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from './src/lib/supa
 import { can } from './src/lib/permissions';
 import { destinations, isClientPagePath, LOGIN_PATHS, loginPathFor } from './src/lib/auth/role-routing';
 import { DEVICE_CHECK_COOKIE, DEVICE_FP_COOKIE } from './src/lib/auth/session-cookies';
+import { awaitingPasswordSetup } from './src/lib/auth/password-setup';
 import { clientLoginAuthority, LARAVEL_SESSION_COOKIE, LARAVEL_TOKEN_COOKIE } from './src/lib/auth/laravel-session';
 
 const ADMIN_PREFIXES = ['/admin'];
@@ -121,7 +122,7 @@ export async function middleware(request: NextRequest) {
       .select('role, status')
       .eq('id', user.id)
       .maybeSingle();
-    const role = profile?.status === 'active' ? String(profile.role ?? '') : '';
+    const role = profile?.status === 'active' && !awaitingPasswordSetup(user) ? String(profile.role ?? '') : '';
     const action = isAdminRoute ? 'use_admin_pages' : isClientRoute ? 'use_client_dashboard' : 'use_staff_pages';
 
     if (!can(role, action)) {

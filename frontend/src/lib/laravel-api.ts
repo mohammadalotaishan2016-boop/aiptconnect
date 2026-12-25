@@ -376,7 +376,7 @@ async function laravelClientForm(
  * Laravel administrator approves it; then an AIPTConnect administrator sends the Supabase invitation.
  */
 export function laravelClientRegister(input: {
-  username: string; email: string; password: string; password_confirmation: string; contact_person: string;
+  username: string; email: string; contact_person: string;
   company_name: string; phone: string; country: string; city: string; address: string; language: 'en' | 'ar';
   applicant_name: string; applicant_address: string; representative_name: string; representative_title: string;
 }) {

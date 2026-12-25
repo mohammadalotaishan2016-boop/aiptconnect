@@ -6,8 +6,8 @@ import { findProfileByEmail } from '../../../../src/lib/auth/laravel-bridge';
 import { isStrongPassword, PASSWORD_RULES_MESSAGE } from '../../../../src/lib/auth/password-rules';
 import { clientLoginAuthority } from '../../../../src/lib/auth/laravel-session';
 import {
-  RECOVERY_MIN_MS, RESET_CODE_INVALID, RESET_DONE, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, resetSupabasePassword,
-  usesSupabaseRecovery,
+  RECOVERY_MIN_MS, RESET_CODE_INVALID, RESET_DONE, RESET_UNAVAILABLE, STAFF_ROLES, atLeast, awaitingInitialPassword,
+  resetSupabasePassword, usesSupabaseRecovery,
 } from '../../../../src/lib/auth/password-recovery';
 
 const ROUTE = '/api/auth/reset-password';
@@ -53,11 +53,20 @@ export async function POST(req: NextRequest) {
   };
 
   let role: string | null;
+  let awaitingInvitation = false;
   try {
-    role = (await findProfileByEmail(email))?.profile.role ?? null;
+    const found = await findProfileByEmail(email);
+    role = found?.profile.role ?? null;
+    // Task REG: the first password is created only through the set-password invitation (/invite).
+    if (found && usesSupabaseRecovery(role)) awaitingInvitation = await awaitingInitialPassword(found.userId);
   } catch (cause) {
     log.error('reset_lookup_failed', { error: cause instanceof Error ? cause.message : 'unknown' });
     return reply(503, { code: 'unavailable', error: RESET_UNAVAILABLE });
+  }
+
+  if (awaitingInvitation) {
+    // Same answer as a wrong code, so the account state is not revealed.
+    return reply(422, { code: 'validation_error', error: RESET_CODE_INVALID, fields: { token: RESET_CODE_INVALID } });
   }
 
   if (usesSupabaseRecovery(role)) {

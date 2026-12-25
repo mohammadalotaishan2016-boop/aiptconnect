@@ -26,6 +26,8 @@ export type AdminUser = {
   locked: boolean;
   last_login_at: string | null;
   registration_date: string | null;
+  /** Task REG: false while the account has no password (Existing Client registration before /invite). */
+  password_set?: boolean;
 };
 
 export type AdminInvitation = {
@@ -80,6 +82,16 @@ export const fetchInvitations = () => request<AdminInvitation[]>('/api/invitatio
 /** POST /api/invitation/revoke. */
 export const revokeInvitationRequest = (invitationId: string) =>
   request<Record<string, unknown>>('/api/invitation/revoke', json('POST', { invitation_id: invitationId }), 'Unable to revoke invitation.');
+
+/**
+ * POST /api/invitation/create for an approved client account without a password (task REG). invite-user creates a
+ * single-use, expiring set-password link (revoking an earlier unused one, so this also resends) and refuses any account
+ * that is not an approved client of this company or already has a password.
+ */
+export const sendSetPasswordInvitation = (user: Pick<AdminUser, 'email' | 'client_id' | 'max_devices' | 'full_name'>) =>
+  request<{ email_delivered?: boolean }>('/api/invitation/create', json('POST', {
+    email: user.email, role: 'client', client_id: user.client_id, max_devices: user.max_devices, full_name: user.full_name,
+  }), 'Unable to send the set-password invitation.');
 
 /** POST /api/invitation/resend. */
 export const resendInvitationRequest = (invitationId: string) =>

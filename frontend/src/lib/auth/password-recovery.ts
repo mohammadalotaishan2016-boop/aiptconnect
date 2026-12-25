@@ -4,9 +4,21 @@
 // existing Supabase Email OTP; it is sent and verified here.
 import { createClient } from '@supabase/supabase-js';
 import { getPublicSupabaseConfig } from '../supabase/public-config';
+import { createAdminClient } from '../supabase/server';
 import { clientLoginAuthority } from './laravel-session';
 
 export const STAFF_ROLES = new Set(['administrator', 'sub_administrator']);
+
+/**
+ * Task REG: true while the account has no password yet (Existing Client registration, before the set-password
+ * invitation is accepted). Such accounts get no recovery code: the first password is created only through /invite.
+ * Throws on lookup errors (callers answer "unavailable").
+ */
+export async function awaitingInitialPassword(userId: string): Promise<boolean> {
+  const { data, error } = await createAdminClient().rpc('auth_user_has_password', { p_user_id: userId });
+  if (error) throw error;
+  return data === false;
+}
 
 /**
  * True when this profile role resets its password in Supabase: staff always; clients while they sign in with

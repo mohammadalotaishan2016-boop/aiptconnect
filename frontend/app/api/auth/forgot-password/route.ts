@@ -5,7 +5,7 @@ import { laravelClientForgotPassword } from '../../../../src/lib/laravel-api';
 import { findProfileByEmail } from '../../../../src/lib/auth/laravel-bridge';
 import { clientLoginAuthority } from '../../../../src/lib/auth/laravel-session';
 import {
-  RECOVERY_MIN_MS, RESET_CODE_SENT, RESET_UNAVAILABLE, atLeast, sendRecoveryOtp, usesSupabaseRecovery,
+  RECOVERY_MIN_MS, RESET_CODE_SENT, RESET_UNAVAILABLE, atLeast, awaitingInitialPassword, sendRecoveryOtp, usesSupabaseRecovery,
 } from '../../../../src/lib/auth/password-recovery';
 
 const ROUTE = '/api/auth/forgot-password';
@@ -33,9 +33,11 @@ export async function POST(req: NextRequest) {
   if (emailLimit.limited) return rateLimitResponse(emailLimit.retryAfter);
 
   try {
-    const role = (await findProfileByEmail(email))?.profile.role ?? null;
+    const found = await findProfileByEmail(email);
+    const role = found?.profile.role ?? null;
     if (usesSupabaseRecovery(role)) {
-      await sendRecoveryOtp(email);
+      // Task REG: an account that has not created its first password gets no code (same answer): use the invitation.
+      if (found && !(await awaitingInitialPassword(found.userId))) await sendRecoveryOtp(email);
     } else if (clientLoginAuthority() === 'laravel') {
       // Laravel answers the same for unknown / inactive emails; its own 1-per-minute limit is not passed on,
       // so the answer never differs from the staff path.

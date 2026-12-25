@@ -1,4 +1,5 @@
 import { createServerClient } from './supabase/server';
+import { awaitingPasswordSetup, PASSWORD_SETUP_MESSAGE } from './auth/password-setup';
 
 export type AppRole = 'administrator' | 'client' | 'sub_administrator';
 
@@ -35,6 +36,9 @@ export async function requireRole(allowedRoles: AppRole[]) {
   }
   if (profile.status !== 'active') {
     throw authError('Your account is not active.', 403);
+  }
+  if (awaitingPasswordSetup(user)) {
+    throw authError(PASSWORD_SETUP_MESSAGE, 403);
   }
   return { user, profile };
 }

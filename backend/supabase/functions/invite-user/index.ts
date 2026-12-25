@@ -2,6 +2,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { SESv2Client, SendEmailCommand } from "https://esm.sh/@aws-sdk/client-sesv2@3.637.0?target=deno&bundle";
 import { createCircuitBreaker } from "../_shared/circuit-breaker.ts";
 import { sendSmtpEmail, smtpConfigFromEnv } from "../_shared/smtp-email.ts";
+import {
+  isStrongPassword, PASSWORD_RULES_MESSAGE, passwordContainsPersonalInfo, PERSONAL_INFO_MESSAGE,
+} from "../_shared/password-rules.ts";
 
 const sesBreaker = createCircuitBreaker({ name: "ses-invite", failureThreshold: 3, cooldownMs: 60_000, timeoutMs: 15_000 });
 
@@ -59,6 +62,29 @@ async function authenticate(
     .single();
   if (profile?.role !== "administrator" || profile.status !== "active") return null;
   return { userId: user.id };
+}
+
+/**
+ * Task REG: an existing account may receive and use a set-password invitation ONLY when it is an approved, active
+ * client of the invitation's company and has no password yet (Existing Client registrations are created without
+ * one). Every other existing account still gets "account_exists": no duplicate account, no password overwrite.
+ */
+async function canSetFirstPassword(
+  db: ReturnType<typeof createClient>,
+  userId: string,
+  role: string,
+  clientId: string | null,
+): Promise<boolean> {
+  if (role !== "client" || !clientId) return false;
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("role, client_id, status, approval_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !profile || profile.role !== "client" || profile.client_id !== clientId
+    || profile.status !== "active" || profile.approval_status !== "approved") return false;
+  const { data: hasPassword, error: passwordError } = await db.rpc("auth_user_has_password", { p_user_id: userId });
+  return !passwordError && hasPassword === false;
 }
 
 async function sendInvitationEmail(opts: {
@@ -225,7 +251,8 @@ Deno.serve(async (request) => {
 
     if (rawToken.length < 32) return json({ error: "Invalid invitation token." }, 400);
     if (!fullName || fullName.length < 2) return json({ error: "Full name must be at least 2 characters." }, 400);
-    if (password.length < 8) return json({ error: "Password must be at least 8 characters." }, 400);
+    // Same rules as the /invite page (frontend/src/lib/auth/password-rules.ts).
+    if (!isStrongPassword(password)) return json({ code: "weak_password", field: "password", error: PASSWORD_RULES_MESSAGE }, 400);
 
     const tokenHash = await sha256(rawToken);
     const { data: inv, error: invError } = await db
@@ -238,13 +265,54 @@ Deno.serve(async (request) => {
     if (inv.revoked_at) return json({ code: "revoked", error: "This invitation has been revoked." }, 410);
     if (inv.consumed_at) return json({ code: "consumed", error: "This invitation has already been used." }, 410);
     if (new Date(inv.expires_at) <= new Date()) return json({ code: "expired", error: "This invitation has expired." }, 410);
+    if (passwordContainsPersonalInfo(password, fullName, inv.email)) {
+      return json({ code: "weak_password", field: "password", error: PERSONAL_INFO_MESSAGE }, 400);
+    }
 
     // Check if account already exists for this email (idempotency guard)
-    const { data: existingResult } = await db.rpc("find_auth_user_id_by_email", {
+    const { data: existingResult, error: lookupError } = await db.rpc("find_auth_user_id_by_email", {
       p_email: inv.email,
     });
+    if (lookupError) return json({ error: "Unable to verify invitation." }, 500);
     if (existingResult) {
-      return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
+      const existingId = String(existingResult);
+      // Task REG: an approved Existing Client account without a password sets its FIRST password here; the account,
+      // profile and company link stay as they are. Anything else: refused, never a second account.
+      if (!(await canSetFirstPassword(db, existingId, inv.role, inv.client_id))) {
+        return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
+      }
+      // Single use: claim the invitation first, so a retry or a parallel request cannot use it again.
+      const acceptedAt = new Date().toISOString();
+      const { data: claimed, error: claimError } = await db
+        .from("user_invitations")
+        .update({ consumed_at: acceptedAt, claimed_by: existingId })
+        .eq("id", inv.id)
+        .is("consumed_at", null)
+        .is("revoked_at", null)
+        .select("id")
+        .maybeSingle();
+      if (claimError) return json({ error: "Unable to verify invitation." }, 500);
+      if (!claimed) return json({ code: "consumed", error: "This invitation has already been used." }, 410);
+
+      // Clearing password_setup_required (set by the Existing Client registration) lets the account sign in.
+      const { error: passwordError } = await db.auth.admin.updateUserById(existingId, {
+        password,
+        app_metadata: { password_setup_required: false },
+      });
+      if (passwordError) {
+        // Give the invitation back so the client can try again with the same link.
+        await db.from("user_invitations").update({ consumed_at: null, claimed_by: null }).eq("id", inv.id);
+        return json({ error: "Unable to set your password. Try again or contact the administrator." }, 500);
+      }
+      await db.from("audit_logs").insert({
+        actor_id: existingId,
+        entity_type: "user_invitation",
+        entity_id: inv.id,
+        action: "update",
+        before_data: null,
+        after_data: { accepted: true, existing_account: true, password_set: true },
+      });
+      return json({ success: true });
     }
 
     // Create the auth user via admin API
@@ -330,9 +398,12 @@ Deno.serve(async (request) => {
     if (role === "client" && !clientId) return json({ error: "A client must be selected for the client role." }, 400);
     if (maxDevices < 1 || maxDevices > 10) return json({ error: "Max devices must be between 1 and 10." }, 400);
 
-    // Check no active account for this email already exists
-    const { data: existingUserId } = await db.rpc("find_auth_user_id_by_email", { p_email: email });
-    if (existingUserId) {
+    // Check no active account for this email already exists. Task REG exception: an approved client of this company
+    // whose account has no password yet (Existing Client registration) gets the set-password invitation.
+    const { data: existingUserId, error: lookupError } = await db.rpc("find_auth_user_id_by_email", { p_email: email });
+    if (lookupError) return json({ error: "Unable to check the email address." }, 500);
+    const existingAccount = Boolean(existingUserId);
+    if (existingAccount && !(await canSetFirstPassword(db, String(existingUserId), role, clientId))) {
       return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
     }
 
@@ -414,7 +485,7 @@ Deno.serve(async (request) => {
       entity_id: invitation.id,
       action: "create",
       before_data: null,
-      after_data: { email, role, client_id: clientId, max_devices: maxDevices, expires_at: expiresAt, email_delivered: emailDelivered },
+      after_data: { email, role, client_id: clientId, max_devices: maxDevices, expires_at: expiresAt, email_delivered: emailDelivered, existing_account: existingAccount },
     });
 
     return json({ invitation_id: invitation.id, email_delivered: emailDelivered });
@@ -432,6 +503,12 @@ Deno.serve(async (request) => {
       .maybeSingle();
     if (fetchError || !inv) return json({ error: "Invitation not found." }, 404);
     if (inv.consumed_at) return json({ error: "This invitation has already been accepted." }, 409);
+    // Task REG: an existing account gets a new link only while it may still set its first password.
+    const { data: resendUserId, error: resendLookupError } = await db.rpc("find_auth_user_id_by_email", { p_email: inv.email });
+    if (resendLookupError) return json({ error: "Unable to check the email address." }, 500);
+    if (resendUserId && !(await canSetFirstPassword(db, String(resendUserId), inv.role, inv.client_id))) {
+      return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
+    }
 
     // Revoke the old token
     await db

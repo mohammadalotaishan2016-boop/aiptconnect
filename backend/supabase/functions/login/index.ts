@@ -148,6 +148,15 @@ Deno.serve(async (request) => {
       }, shouldLock ? 423 : 401);
     }
 
+    // Task REG: an account created by the Existing Client registration has no usable password until the client accepts
+    // the set-password invitation (app_metadata is service-role only). Checked after the password so the state is not
+    // revealed to someone who does not know a password.
+    if (result.data.user?.app_metadata?.password_setup_required === true) {
+      if (result.data.session) await admin.auth.admin.signOut(result.data.session.access_token);
+      structuredLog("warn", "login_blocked", { userId: authUserId, reason: "password_setup_required", durationMs: Date.now() - loginStart });
+      return json({ code: "password_setup_required", error: "Create your password with the invitation email from your administrator, then sign in." }, 403);
+    }
+
     // Password correct — reset failure counters
     await admin.from("profiles").update({
       failed_login_attempts: 0,

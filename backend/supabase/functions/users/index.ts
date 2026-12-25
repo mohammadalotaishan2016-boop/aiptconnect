@@ -110,6 +110,10 @@ Deno.serve(async (request) => {
         if (result.data.length < 1000) break;
       }
       const profileMap = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+      // Task REG: accounts without a password yet (Existing Client registrations before /invite). One query.
+      const withoutPassword = await db.rpc("auth_users_without_password");
+      if (withoutPassword.error) throw withoutPassword.error;
+      const noPassword = new Set((withoutPassword.data as string[] | null) ?? []);
       const s3 = getS3Client();
       return json(await Promise.all(authUsers.map(async (user) => {
         const profile = profileMap.get(user.id);
@@ -139,6 +143,7 @@ Deno.serve(async (request) => {
           failed_login_attempts: profile?.failed_login_attempts ?? 0,
           locked: Boolean(profile?.locked_at),
           last_login_at: profile?.last_login_at ?? user.last_sign_in_at ?? null,
+          password_set: !noPassword.has(user.id),
         };
       })));
     }
@@ -240,18 +245,25 @@ Deno.serve(async (request) => {
       const auditResult = await db.from("audit_logs").insert({ actor_id: user.id, entity_type: "user_account", entity_id: id, action: "update", before_data: auditBefore, after_data: auditAfter });
       if (auditResult.error) throw auditResult.error;
       let emailDelivered: boolean | null = null;
+      let passwordSetupRequired = false;
       if (body.approval_status === "approved" && approvedClientId) {
-        const [{ data: authResult }, { data: client }] = await Promise.all([
+        const [{ data: authResult }, { data: client }, hasPassword] = await Promise.all([
           db.auth.admin.getUserById(id),
           db.from("clients").select("company_name").eq("id", approvedClientId).single(),
+          db.rpc("auth_user_has_password", { p_user_id: id }),
         ]);
         const targetEmail = authResult.user?.email;
-        if (targetEmail && client) {
+        // Task REG: an account without a password (Existing Client registration) gets no "Login to Your Account" email;
+        // its only email is the set-password invitation the administrator sends next ("Your account is approved").
+        // Lookup failed: send nothing (never "Login" to an account that may have no password); the administrator can
+        // still send the set-password invitation from Manage.
+        passwordSetupRequired = !hasPassword.error && hasPassword.data === false;
+        if (targetEmail && client && !hasPassword.error && !passwordSetupRequired) {
           try { await sendApprovalEmail(targetEmail, data.full_name || "Client", client.company_name); emailDelivered = true; }
           catch (cause) { console.error("Approval email failed", cause instanceof Error ? cause.message : "Unknown error"); emailDelivered = false; }
         }
       }
-      return json({ ...data, email_delivered: emailDelivered });
+      return json({ ...data, email_delivered: emailDelivered, password_setup_required: passwordSetupRequired });
     }
 
     if (request.method === "DELETE" && id) {

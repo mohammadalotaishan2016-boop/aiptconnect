@@ -3214,6 +3214,8 @@ export type Database = {
         }
         Returns: string
       }
+      auth_user_has_password: { Args: { p_user_id: string }; Returns: boolean }
+      auth_users_without_password: { Args: never; Returns: string[] }
       client_page_visible: {
         Args: { p_client_id?: string; p_page: string }
         Returns: boolean

@@ -1,14 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { AuthCard } from '../../src/components/AuthCard';
-import { EyeIcon } from '../../src/components/AuthFieldParts';
 import { cloneElement, FormEvent, isValidElement, ReactElement, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { COUNTRIES, countryFlag } from '../../src/lib/countries';
-import { fetchSupabaseFunction, getSupabaseBrowserClient } from '../../src/lib/supabase/browser';
+import { fetchSupabaseFunction } from '../../src/lib/supabase/browser';
 import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../src/lib/auth/portal-username';
-import { passwordContainsPersonalInfo, passwordRuleChecks } from '../../src/lib/auth/password-rules';
 import { safeSessionStorage } from '../../src/lib/safe-storage';
 
 const REGISTERED_MESSAGE =
@@ -43,9 +41,12 @@ const LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'Ara
 /** Error keys each tab shows under a field. Any other key (e.g. an unexpected server field) is listed in the form message. */
 const SHOWN_ERRORS: Record<Kind, readonly string[]> = {
   new_company: ['fullName', 'contactPerson', 'username', 'companyName', 'email', 'localPhone', 'country', 'city', 'address',
-    'language', 'applicantName', 'applicantAddress', 'representativeName', 'representativeTitle', 'password', 'confirmPassword'],
-  existing_company: ['fullName', 'companyName', 'email', 'localPhone', 'country', 'address', 'password', 'confirmPassword'],
+    'language', 'applicantName', 'applicantAddress', 'representativeName', 'representativeTitle'],
+  existing_company: ['fullName', 'companyName', 'email', 'localPhone', 'country', 'address'],
 };
+
+/** Task REG: no password at registration; the client creates it from the invitation sent after approval. */
+const PASSWORD_LATER = 'After your registration is approved, you will receive an invitation to create your password.';
 
 const CHECK_FIELDS = 'Please check the highlighted fields.';
 const REGISTER_NETWORK_ERROR = 'Unable to create your account. Please check your connection and try again.';
@@ -54,14 +55,6 @@ const VERIFY_NETWORK_ERROR = 'Unable to verify the invitation. Please check your
 type Kind = 'new_company' | 'existing_company';
 type Company = { id: string; assigned_id: number; company_name: string };
 type StoredInvitation = { claim_id: string; email: string; company: Company };
-
-/** Supabase sign-up error -> friendly text (a failed request never shows the browser's raw "Failed to fetch"). */
-const authError = (error: { code?: string; message?: string; name?: string }) =>
-  error.code === 'email_exists' || error.code === 'user_already_exists'
-    ? 'An account with this email already exists. Please log in.'
-    : error.name === 'AuthRetryableFetchError' || /failed to fetch|network/i.test(error.message ?? '')
-      ? REGISTER_NETWORK_ERROR
-      : error.message || 'Unable to create your account.';
 
 // ── DialCodePicker ──────────────────────────────────────────────────────────
 function DialCodePicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
@@ -222,9 +215,6 @@ export default function RegisterPage() {
   const [applicantAddress, setApplicantAddress] = useState('');
   const [representativeName, setRepresentativeName] = useState('');
   const [representativeTitle, setRepresentativeTitle] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
@@ -294,15 +284,6 @@ export default function RegisterPage() {
     const keys = (event.target as HTMLElement).closest('[data-error-key]')?.getAttribute('data-error-key');
     if (keys) clearErrors(...keys.split(','));
   };
-
-  // Password strength
-  const checks = useMemo(
-    () => [
-      ...passwordRuleChecks(password),
-      Boolean(password) && !passwordContainsPersonalInfo(password, name, email),
-    ],
-    [name, email, password]
-  );
 
   const choose = (next: Kind) => {
     setKind(next);
@@ -426,12 +407,6 @@ export default function RegisterPage() {
       if (!extra.success) for (const issue of extra.error.issues) add(String(issue.path[0]), issue.message);
     }
 
-    // Both tabs: the password must be typed twice.
-    if (!confirmPassword) add('confirmPassword', 'Re-enter your password.');
-    else if (password !== confirmPassword) add('confirmPassword', 'Passwords do not match.');
-
-    if (!checks.every(Boolean)) add('password', 'Meet all the password rules below.');
-
     if (Object.keys(errs).length) {
       showErrors(errs);
       return;
@@ -459,8 +434,6 @@ export default function RegisterPage() {
           body: JSON.stringify({
             username: username.trim(),
             email: email.trim().toLowerCase(),
-            password,
-            confirmPassword,
             contactPerson: name.trim(),
             companyName: company.trim(),
             phone: e164Phone,
@@ -495,43 +468,42 @@ export default function RegisterPage() {
       return;
     }
 
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setFormError('Supabase is not configured.'); return; }
-
-    let accountCreated = false;
+    // Existing Client (task REG): the server checks the verified claim and creates a pending account without a password.
     try {
       setBusy(true);
       const countryObj = COUNTRIES.find((c) => c.iso2 === countryIso2);
-      const metadata: Record<string, string> = {
-        full_name: name.trim(),
-        company_name: company.trim(),
-        phone: e164Phone,
-        country: countryObj?.name ?? countryIso2,
-        address: address.trim(),
-        registration_type: kind,
-      };
-      if (kind === 'existing_company') metadata.registration_claim_id = claimId;
-
-      const { data, error: signupError } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
-        options: { data: metadata },
+      const response = await fetch('/api/auth/existing-client-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          claimId,
+          email: email.trim().toLowerCase(),
+          fullName: name.trim(),
+          phone: e164Phone,
+          country: countryObj?.name ?? countryIso2,
+          address: address.trim(),
+        }),
       });
-
-      if (signupError) { setFormError(authError(signupError)); return; }
-      if (!data.user) { setFormError('Registration could not be completed. Please try again.'); return; }
-      accountCreated = true;
-      if (data.session) await supabase.auth.signOut();
-      safeSessionStorage.set('aipt-auth-message', REGISTERED_MESSAGE);
-      router.replace('/login');
-    } catch {
-      if (accountCreated) {
-        await supabase.auth.signOut().catch(() => undefined);
-        safeSessionStorage.set('aipt-auth-message', 'Your account was created. Please log in after administrator approval.');
+      const body = await response.json().catch(() => ({}));
+      if (response.ok && body.ok) {
+        safeSessionStorage.set('aipt-auth-message', REGISTERED_MESSAGE);
         router.replace('/login');
-      } else {
-        setFormError(REGISTER_NETWORK_ERROR);
+        return;
       }
+      if (body.code === 'claim_invalid') {
+        setVerified(null);
+        setClaimId('');
+        setVerifyError(body.error);
+        setVerifyOpen(true);
+        return;
+      }
+      const serverFields = body.fields && typeof body.fields === 'object'
+        ? Object.fromEntries(Object.entries(body.fields as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+        : {};
+      if (Object.keys(serverFields).length) showErrors(serverFields, body.error || CHECK_FIELDS);
+      else setFormError(body.error || 'Unable to create your account.');
+    } catch {
+      setFormError(REGISTER_NETWORK_ERROR);
     } finally {
       setBusy(false);
     }
@@ -636,22 +608,7 @@ export default function RegisterPage() {
             </>
           )}
 
-          <label>Password <em>*</em></label>
-          <div className={`field${fieldErrors.password ? ' invalid' : ''}`} data-error-key="password">
-            <input id="register-password" placeholder="Create a password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255}
-              aria-invalid={fieldErrors.password ? true : undefined} aria-describedby={fieldErrors.password ? 'password-error' : undefined} required />
-            <button type="button" className="eye" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}><EyeIcon shown={shown} /></button>
-          </div>
-          {fieldErrors.password && <span className="field-error" id="password-error">{fieldErrors.password}</span>}
-          <ul className="password-rules">
-            <li className={checks[0] ? 'pass' : ''}>At least 8 characters</li>
-            <li className={checks[1] ? 'pass' : ''}>Letters, numbers and symbols</li>
-            <li className={checks[2] ? 'pass' : ''}>Does not contain your name or email</li>
-          </ul>
-
-          <Field label="Confirm Password" errorKey="confirmPassword" error={fieldErrors.confirmPassword}>
-            <input placeholder="Re-enter your password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type={shown ? 'text' : 'password'} maxLength={255} required />
-          </Field>
+          <small className="address-help">{PASSWORD_LATER}</small>
 
           <button className="primary-button" disabled={busy}>{busy ? 'Creating account...' : 'Create Account'}</button>
           {formError && <p className="trouble" role="alert">{formError}</p>}

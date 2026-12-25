@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { awaitingPasswordSetup, PASSWORD_SETUP_MESSAGE } from './password-setup';
 
 type ProfileRole = 'administrator' | 'client' | 'sub_administrator';
 
@@ -54,6 +55,10 @@ export async function getRoleDestination(supabase: SupabaseClient) {
     throw new Error(
       messages[profile.status as string] ?? 'Your account cannot log in. Please contact support.',
     );
+  }
+  if (awaitingPasswordSetup(userData.user)) {
+    await supabase.auth.signOut();
+    throw new Error(PASSWORD_SETUP_MESSAGE);
   }
 
   return destinations[role];
