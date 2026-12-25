@@ -5,7 +5,17 @@ import { STAFF_USERNAME, STAFF_USERNAME_HINT } from '../../../../../src/lib/auth
 
 const ROUTE = '/api/admin/users';
 
-function upstreamError(body: Record<string, unknown> | null, fallback: string): string {
+const SERVICE_ERROR = 'The user service is temporarily unavailable. Please try again.';
+
+/**
+ * Message for a failed users-function answer. 4xx: the function's own message (validation, permission, conflict).
+ * 5xx: a fixed friendly message; the technical text is logged on the server only.
+ */
+function upstreamError(body: Record<string, unknown> | null, fallback: string, status: number): string {
+  if (status >= 500) {
+    console.error('admin users: user service error', status, typeof body?.error === 'string' ? body.error : '');
+    return SERVICE_ERROR;
+  }
   if (!body) return fallback;
   if (typeof body.error === 'string' && body.error) return body.error;
   if (typeof body.message === 'string' && body.message) return body.message;
@@ -83,7 +93,7 @@ export async function PUT(
     const upstreamBody = await upstream.json().catch(() => null) as Record<string, unknown> | null;
 
     if (!upstream.ok) {
-      const message = upstreamError(upstreamBody, 'The user service returned an error.');
+      const message = upstreamError(upstreamBody, 'The user service returned an error.', upstream.status);
       return NextResponse.json({ error: message }, { status: upstream.status >= 400 ? upstream.status : 502 });
     }
 
@@ -93,10 +103,8 @@ export async function PUT(
 
     return NextResponse.json(upstreamBody);
   } catch (cause) {
-    return NextResponse.json(
-      { error: cause instanceof Error ? cause.message : 'Request failed.' },
-      { status: 500 },
-    );
+    console.error('admin users: update failed', cause instanceof Error ? cause.message : 'unknown');
+    return NextResponse.json({ error: 'Unable to update the user. Please try again.' }, { status: 500 });
   }
 }
 
@@ -131,15 +139,13 @@ export async function DELETE(
     const upstreamBody = await upstream.json().catch(() => null) as Record<string, unknown> | null;
 
     if (!upstream.ok) {
-      const message = upstreamError(upstreamBody, 'The user service returned an error.');
+      const message = upstreamError(upstreamBody, 'The user service returned an error.', upstream.status);
       return NextResponse.json({ error: message }, { status: upstream.status >= 400 ? upstream.status : 502 });
     }
 
     return NextResponse.json(upstreamBody);
   } catch (cause) {
-    return NextResponse.json(
-      { error: cause instanceof Error ? cause.message : 'Request failed.' },
-      { status: 500 },
-    );
+    console.error('admin users: delete failed', cause instanceof Error ? cause.message : 'unknown');
+    return NextResponse.json({ error: 'Unable to delete the user. Please try again.' }, { status: 500 });
   }
 }

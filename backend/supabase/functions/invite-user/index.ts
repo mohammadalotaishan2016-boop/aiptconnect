@@ -315,6 +315,21 @@ Deno.serve(async (request) => {
       return json({ success: true });
     }
 
+    // Single use (L5a): claim the invitation BEFORE creating the account, so a parallel accept with the same link gets
+    // "already used" instead of a second createUser and a raw 500. Released again if the account cannot be created.
+    const { data: claimedNew, error: claimNewError } = await db
+      .from("user_invitations")
+      .update({ consumed_at: new Date().toISOString() })
+      .eq("id", inv.id)
+      .is("consumed_at", null)
+      .is("revoked_at", null)
+      .select("id")
+      .maybeSingle();
+    if (claimNewError) return json({ error: "Unable to verify invitation." }, 500);
+    if (!claimedNew) return json({ code: "consumed", error: "This invitation has already been used." }, 410);
+    const releaseInvitation = () =>
+      db.from("user_invitations").update({ consumed_at: null, claimed_by: null }).eq("id", inv.id).then(() => undefined, () => undefined);
+
     // Create the auth user via admin API
     const { data: created, error: createError } = await db.auth.admin.createUser({
       email: inv.email,
@@ -327,7 +342,14 @@ Deno.serve(async (request) => {
       },
     });
     if (createError || !created?.user) {
-      return json({ error: createError?.message ?? "Unable to create account." }, 500);
+      await releaseInvitation();
+      // Technical Auth text goes to the log only.
+      const code = (createError as { code?: string } | null)?.code;
+      console.error(JSON.stringify({ level: "error", message: "invite_accept_create_user_failed", code: code ?? "unknown", error: createError?.message ?? "no user returned" }));
+      if (code === "email_exists" || code === "user_already_exists") {
+        return json({ code: "account_exists", error: "An account with this email already exists." }, 409);
+      }
+      return json({ error: "Unable to create your account. Try again or contact the administrator." }, 500);
     }
     const userId = created.user.id;
 
@@ -364,14 +386,13 @@ Deno.serve(async (request) => {
     if (profileError) {
       // Clean up the created auth user to avoid orphaned accounts
       await db.auth.admin.deleteUser(userId).catch(() => undefined);
+      await releaseInvitation();
       return json({ error: "Account created but profile setup failed. Contact an administrator." }, 500);
     }
 
-    // Mark invitation as consumed
-    await db
-      .from("user_invitations")
-      .update({ consumed_at: new Date().toISOString(), claimed_by: userId })
-      .eq("id", inv.id);
+    // Invitation already consumed above; record who claimed it (the account works either way).
+    const { error: claimedByError } = await db.from("user_invitations").update({ claimed_by: userId }).eq("id", inv.id);
+    if (claimedByError) console.error(JSON.stringify({ level: "error", message: "invite_accept_claimed_by_failed", error: claimedByError.message }));
 
     return json({ success: true });
   }
@@ -456,7 +477,8 @@ Deno.serve(async (request) => {
       .select("id")
       .single();
     if (insertError || !invitation) {
-      return json({ error: insertError?.message ?? "Unable to create invitation." }, 500);
+      if (insertError) console.error(JSON.stringify({ level: "error", message: "invite_create_insert_failed", error: insertError.message }));
+      return json({ error: "Unable to create the invitation. Please try again." }, 500);
     }
 
     // Look up client name for email
@@ -539,7 +561,8 @@ Deno.serve(async (request) => {
       .select("id")
       .single();
     if (insertError || !newInv) {
-      return json({ error: insertError?.message ?? "Unable to resend invitation." }, 500);
+      if (insertError) console.error(JSON.stringify({ level: "error", message: "invite_resend_insert_failed", error: insertError.message }));
+      return json({ error: "Unable to resend the invitation. Please try again." }, 500);
     }
 
     let emailDelivered = true;
