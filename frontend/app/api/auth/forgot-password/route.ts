@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
     const role = found?.profile.role ?? null;
     if (usesSupabaseRecovery(role)) {
       // Task REG: an account that has not created its first password gets no code (same answer): use the invitation.
+      // L5a: a code that could not be emailed answers "unavailable" (below), never "code sent".
       if (found && !(await awaitingInitialPassword(found.userId))) await sendRecoveryOtp(email);
     } else if (clientLoginAuthority() === 'laravel') {
       // Laravel answers the same for unknown / inactive emails; its own 1-per-minute limit is not passed on,

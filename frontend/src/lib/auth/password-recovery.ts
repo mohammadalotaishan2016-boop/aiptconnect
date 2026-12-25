@@ -50,11 +50,22 @@ function publicClient() {
   return { url, key, client };
 }
 
-/** Sends the existing six-digit Email OTP (never creates a user). Failures are logged by status/code only. */
+/**
+ * Sends the existing six-digit Email OTP (never creates a user). Throws when the email could not be sent (SMTP
+ * failure, project email limit), so the caller never answers "code sent" for an email that was not sent (L5a).
+ * Exception: Supabase's per-address resend wait ("only request this after N seconds") means a code was sent moments
+ * ago and is still valid, so that keeps the normal answer. Logged by status/code only.
+ */
 export async function sendRecoveryOtp(email: string): Promise<void> {
   const { client } = publicClient();
   const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) console.error('password-recovery: OTP not sent', error.status ?? '', error.code ?? '');
+  if (!error) return;
+  if (error.status === 429 && /only request this after/i.test(error.message)) {
+    console.warn('password-recovery: OTP resend wait', error.code ?? '');
+    return;
+  }
+  console.error('password-recovery: OTP not sent', error.status ?? '', error.code ?? '');
+  throw new Error('recovery_otp_not_sent');
 }
 
 export type RecoveryResetResult = 'ok' | 'invalid' | 'weak_password' | 'unlock_failed' | 'error';

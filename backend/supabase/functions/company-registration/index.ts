@@ -1,5 +1,5 @@
 ﻿import { createClient } from "npm:@supabase/supabase-js@2";
-import { SESv2Client, SendEmailCommand } from "https://esm.sh/@aws-sdk/client-sesv2@3.637.0?target=deno&bundle";
+import { sendEmail } from "../_shared/send-email.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,14 +29,9 @@ async function sendInvitation(opts: {
   expiresAt: string;
   invitationMessage: string | null;
 }) {
-  const region = Deno.env.get("AWS_SES_REGION") || Deno.env.get("AWS_REGION") || "eu-north-1";
-  const accessKeyId = Deno.env.get("AWS_SES_ACCESS_KEY_ID") || Deno.env.get("AWS_ACCESS_KEY_ID");
-  const secretAccessKey = Deno.env.get("AWS_SES_SECRET_ACCESS_KEY") || Deno.env.get("AWS_SECRET_ACCESS_KEY");
-  const from = Deno.env.get("SES_FROM_EMAIL");
-  if (!accessKeyId || !secretAccessKey || !from) throw Error("Company invitation email is not configured.");
+  // L5a: shared sender (SMTP when SMTP_* secrets are set, otherwise the SES API), same as the other client emails.
   const appUrl = Deno.env.get("APP_URL")?.replace(/\/$/, "");
   if (!appUrl) throw Error("APP_URL is not configured. Cannot generate invitation link.");
-  const ses = new SESv2Client({ region, credentials: { accessKeyId, secretAccessKey } });
   const invitationUrl = `${appUrl}/join?token=${encodeURIComponent(opts.invitationCode)}`;
   const expirationDate = new Date(opts.expiresAt).toLocaleDateString("en-US", {
     year: "numeric", month: "long", day: "numeric",
@@ -45,9 +40,10 @@ async function sendInvitation(opts: {
     ? `<p><strong>Invitation Message:</strong></p><p>${escapeHtml(opts.invitationMessage)}</p>`
     : "";
   const registrationUrl = `${appUrl}/register?token=${encodeURIComponent(opts.invitationCode)}`;
-  await ses.send(new SendEmailCommand({ FromEmailAddress: from, Destination: { ToAddresses: [opts.email] }, Content: { Simple: {
-    Subject: { Data: "AIAPAIT – Verify Your Company Invitation", Charset: "UTF-8" },
-    Body: { Html: { Data: `
+  await sendEmail({
+    to: opts.email,
+    subject: "AIAPAIT – Verify Your Company Invitation",
+    html: `
 <p>Hello,</p>
 <p>You have been invited to join the AIP&amp;T Management System.</p>
 <p><strong>Company:</strong> ${escapeHtml(opts.companyName)}</p>
@@ -61,8 +57,8 @@ ${messageLine}
 <p>Your account will be activated and associated with your assigned company after successful registration.</p>
 <p><strong>Invitation Expiration:</strong> ${expirationDate}</p>
 <p>Best regards,<br/>Aiapait Administration Team</p>
-    `.trim(), Charset: "UTF-8" } },
-  } } }));
+    `.trim(),
+  });
 }
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
