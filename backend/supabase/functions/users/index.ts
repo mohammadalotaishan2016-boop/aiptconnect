@@ -37,37 +37,42 @@ async function authenticate(request: Request) {
   return { db, user, error: null };
 }
 
+/** A message written for the administrator (answered as-is, 400). Anything else thrown is technical: logged only. */
+class UserFacingError extends Error {}
+
 async function ensureClientForApprovedUser(db: ReturnType<typeof createClient>, userId: string, administratorId: string) {
   const { data: authResult, error: authError } = await db.auth.admin.getUserById(userId);
   const authUser = authResult.user;
-  if (authError || !authUser?.email) throw authError ?? Error('The registered email address could not be read.');
+  if (authError) throw authError;
+  if (!authUser?.email) throw new UserFacingError('The registered email address could not be read.');
   const metadata = authUser.user_metadata ?? {};
   const registrationType = String(metadata.registration_type ?? 'new_company');
   if (registrationType === 'existing_company') {
     const claimId = String(metadata.registration_claim_id ?? '');
-    if (!claimId) throw Error('This existing-company registration has no verified invitation claim.');
+    if (!claimId) throw new UserFacingError('This existing-company registration has no verified invitation claim.');
     const { data: claim, error: claimError } = await db.from('client_registration_claims')
       .select('id,invitation_id,client_id,email,expires_at,consumed_at,claimed_by,invitation:client_invitations(id,membership_role,consumed_at,claimed_by,revoked_at,expires_at)')
       .eq('id', claimId).eq('email', authUser.email.toLowerCase()).maybeSingle();
     const invitation = Array.isArray(claim?.invitation) ? claim?.invitation[0] : claim?.invitation;
     if (claimError || !claim || !invitation || !claim.consumed_at || claim.claimed_by !== userId || !invitation.consumed_at || invitation.claimed_by !== userId || invitation.revoked_at) {
-      throw Error('The company invitation is not linked to this registration. Ask the administrator to review the account details.');
+      throw new UserFacingError('The company invitation is not linked to this registration. Ask the administrator to review the account details.');
     }
     const approved = await db.rpc('approve_existing_client_registration', { p_user_id: userId, p_administrator_id: administratorId, p_claim_id: claim.id, p_email: authUser.email.toLowerCase() });
-    if (approved.error) throw approved.error;
+    // The approval RPC raises its own administrator messages (P0001); other database errors stay technical.
+    if (approved.error) throw approved.error.code === 'P0001' ? new UserFacingError(approved.error.message) : approved.error;
     return approved.data as string;
   }
   const companyName = String(metadata.company_name ?? '').trim();
   const phone = String(metadata.phone ?? '').trim();
   const address = String(metadata.address ?? '').trim();
   const countryName = String(metadata.country ?? '').trim();
-  if (!companyName || !phone || !address || !countryName) throw Error('The registration is missing company, phone, address, or country details.');
+  if (!companyName || !phone || !address || !countryName) throw new UserFacingError('The registration is missing company, phone, address, or country details.');
   const countryResult = await db.from('countries').select('id').ilike('name', countryName).is('deleted_at', null).maybeSingle();
   if (countryResult.error) throw countryResult.error;
-  if (!countryResult.data) throw Error('The registered country is not configured on the Countries page.');
+  if (!countryResult.data) throw new UserFacingError('The registered country is not configured on the Countries page.');
   const existingResult = await db.from('clients').select('id').ilike('email', authUser.email).is('deleted_at', null).maybeSingle();
   if (existingResult.error) throw existingResult.error;
-  if (existingResult.data) throw Error('This company already exists. Register through a verified company invitation instead.');
+  if (existingResult.data) throw new UserFacingError('This company already exists. Register through a verified company invitation instead.');
   const created = await db.from('clients').insert({
     company_name: companyName,
     email: authUser.email.toLowerCase(),
@@ -287,7 +292,11 @@ Deno.serve(async (request) => {
 
     return json({ error: "Method not allowed." }, 405);
   } catch (cause) {
-    return json({ error: cause instanceof Error ? cause.message : "Request failed." }, 400);
+    if (cause instanceof UserFacingError) return json({ error: cause.message }, 400);
+    // Database / Auth / storage text goes to the log only.
+    const detail = cause instanceof Error ? cause.message : String((cause as { message?: unknown } | null)?.message ?? "unknown");
+    console.error(JSON.stringify({ level: "error", message: "users_request_failed", method: request.method, error: detail }));
+    return json({ error: "Unable to complete the request. Please try again." }, 500);
   }
 });
 
