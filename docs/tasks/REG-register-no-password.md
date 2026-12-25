@@ -384,9 +384,9 @@ tests/Feature/ClientRegistrationApprovalTest.php -> 44 passed (359 assertions)
 ```
 
 ## Production runbook (2026-12-25) — NOT RUN; every step needs the user's explicit "go" for that step
-**Blockers before step 1:** (a) code is not committed (user: "don't commit") — production must only get committed,
-reviewed code: commit on `task/reg-register-no-password` in both repos + PR → `main` (aiptconnect) / Laravel's release
-branch, merged by the user; (b) the user decides who deploys Laravel to aipterp.com (repo CI only runs tests, on
+**Blockers before step 1:** (a) code is committed on `task/l5a-client-flow-e2e` in both repos (2026-12-25; REG
+`dffd33e`/`ec38dc5d0` + L5a fixes up to `54bf04b`) but NOT pushed (user: "don't push") — production must only get
+reviewed code: push + PR → `main` (aiptconnect) / Laravel's release branch, merged by the user; (b) the user decides who deploys Laravel to aipterp.com (repo CI only runs tests, on
 `master6`); (c) a maintenance window: steps 2–5 should follow each other within minutes.
 
 | # | Step | Command / action | Verify | Rollback |
@@ -399,14 +399,16 @@ everything after it). → Not ≥ now−1h today. Options: start the rollout rig
 22:20 your time) and finish within the window; or take a manual dump first (dashboard → Database → Backups, or
 `supabase db dump` with the DB password, which only you have).
 
-| 1 | Laravel (aipterp.com) | deploy the 4 REG files (rules, service, 2 tests); `php artisan test` on CI | new registration without password → 201 from `/client/register`; old page with password still works | redeploy previous release |
+| −1 | Read-only pre-flight (L5a, 2026-12-25) | SQL + Management API + Amplify checks (Claude's L5a reply "read-only production check commands"; user runs them: this session has no Supabase CLI login / access token and no AWS credentials) | every row known; `CLIENT_LOGIN_AUTHORITY` unset or `supabase` | — |
+| 1 | Laravel (aipterp.com) | deploy L5a (routes `/external/client/register`, `/client/registrations/*`; branch `task/laravel-client-register`) **and** the 4 REG files (rules, service, 2 tests), from `task/l5a-client-flow-e2e` (`ec38dc5d0`); `php artisan test` on CI. 2026-12-25 check: all four L5a routes 404 on aipterp.com | new registration without password → 201 from `/client/register`; `/client/registrations/pending` unsigned → 401 (not 404) | redeploy previous release |
 | 2 | Prerequisite migrations (other tasks, on prod missing) | `202612120001`, `202612200001`, `202612200002`, `202612230001`, `202612230002` in this order, via Management API SQL (as on the branch) | objects exist: `client_laravel_links`, `profiles.username`, `bootstrap_admin_username()`, `user_invitations.username`, `user_invitations.full_name` | additive (new table/columns/functions); leave in place |
 | 3 | REG migrations | `202612240001`, `202612240002`, `202612250001` (skip `202612220001`: covered) | same checks as the branch (functions, grants, trigger has REG branch + address fix) | re-apply previous trigger body (live 202611200010 version saved before step 3); new functions unused by old code |
-| 4 | Edge Functions | `supabase functions deploy login invite-user users --remote=davupzevvsngppcrynoj --use-api --workdir D:/aiptconnect/backend` (from the merged commit) | invitation verify/accept with a simulator address; Users list loads | redeploy the previous versions (from the previous commit) |
+| 4a | Email settings (L5a) | Edge Function secrets `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`, `APP_URL=https://clientportals.aiapait.com` (user sets values; never in chat); Auth → SMTP = SES SMTP, email rate limit raised, Magic Link template contains `{{ .Token }}` (six-digit reset code); SES out of sandbox | secret names listed; Auth config fields as in the pre-flight table | remove secrets / previous SMTP |
+| 4 | Edge Functions | `supabase functions deploy login invite-user users company-registration --remote=davupzevvsngppcrynoj --use-api --workdir D:/aiptconnect/backend` (from the merged commit; `invite-user` with `verify_jwt = false` from config.toml) | invitation verify/accept with a simulator address; Users list loads; `invite-user` shows verify_jwt false | redeploy the previous versions (from the previous commit) |
 | 5 | Auth hook + sign-ups off | dashboard → Authentication → Hooks → Customize Access Token → `public.password_setup_access_token_hook`; Authentication → Sign In / Providers → "Allow new users to sign up" **off** (REQUIRED, see review) | flagged test account: magic link refused; public sign-up → "Signups not allowed" | hook off / sign-ups on |
 | 6 | Frontend | merge PR to `main` → Amplify build | /register (no password fields), /invite, Users page | Amplify: redeploy previous build |
 | 7 | Record | insert the applied versions into `supabase_migrations.schema_migrations` (history stops at 202611200006) | versions listed | — |
-| 8 | Smoke test (SES simulator addresses only) | Existing Client register → approve → invitation → /invite → login; New Client register → Approve & send access → /invite → login; forgot-password for a flagged account sends nothing | all pass | per step above |
+| 8 | Smoke test (SES simulator addresses only) | Existing Client register → approve (set-password invitation sent automatically) → /invite → login; New Client register → Approve & send access → /invite → login; "Successful login" email incl. after device approval; forgot-password → code email → reset → login with new password; forgot-password for a flagged account sends nothing. Same steps as local `l5a-e2e.mjs` (42/42 on 2026-12-25) | all pass; edge logs `login_notification_email_sent`, no `*_failed` | per step above |
 
 Order matters: Laravel before frontend (old Laravel rejects the new page); prerequisites before REG migrations; Edge
 Functions after migrations (they need the new columns); hook after migration 202612250001 (function must exist). Sign-ups OFF
